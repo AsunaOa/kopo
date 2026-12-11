@@ -8,9 +8,18 @@
   "types": "./src/index.ts",
   "exports": {
     ".": {
-      "types": "./src/index.ts"
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./manifest": {
+      "types": "./src/manifest/index.ts",
+      "default": "./src/manifest/index.ts"
+    },
+    "./global": {
+      "types": "./src/global.d.ts"
     }
   },
+  "sideEffects": false,
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"
   }
