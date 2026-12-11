@@ -1,26 +1,31 @@
-import { app, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
+import type { Mode } from '../shared/behaviour'
 import { companionChannels, companionSize } from '../shared/companion'
-import { companionBounds } from './placement'
+import type { Rect } from '../shared/geometry'
+import { companionBounds, isInsideRect } from './placement'
 
 export interface Companion {
   readonly window: BrowserWindow
   isVisible(): boolean
   show(): void
   hide(): void
-  isSleeping(): boolean
-  setSleeping(sleeping: boolean): void
+  // Moves the window. Always `setBounds`, never `setPosition` (DPI bug on Windows).
+  setBounds(bounds: Rect): void
+  showMode(mode: Mode): void
 }
 
 export interface CompanionOptions {
   onContextMenu(): void
+  onDragStart(): void
+  onDragEnd(): void
 }
 
 // The companion window never takes focus, never shows in the taskbar and lets
 // clicks through everywhere except over the shapes the renderer reports.
 export function createCompanion(options: CompanionOptions): Companion {
   const win = new BrowserWindow({
-    ...placeOnPrimaryDisplay(),
+    ...companionBounds(screen.getPrimaryDisplay().workArea, companionSize),
     show: false,
     frame: false,
     transparent: true,
@@ -43,8 +48,8 @@ export function createCompanion(options: CompanionOptions): Companion {
     },
   })
 
-  let sleeping = false
   let interactive = false
+  let dragging = false
 
   win.setAlwaysOnTop(true, 'screen-saver')
   setInteractive(false)
@@ -56,35 +61,42 @@ export function createCompanion(options: CompanionOptions): Companion {
     win.setIgnoreMouseEvents(!value, { forward: true })
   }
 
-  function reposition(): void {
-    if (!win.isDestroyed()) win.setBounds(placeOnPrimaryDisplay())
-  }
-
   win.once('ready-to-show', () => win.showInactive())
 
   // The renderer never opens new windows or navigates away.
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
 
+  const fromCompanion = (event: IpcMainEvent): boolean => event.sender === win.webContents
+
   ipcMain.on(companionChannels.setInteractive, (event, value: unknown) => {
-    if (event.sender !== win.webContents || typeof value !== 'boolean') return
+    if (!fromCompanion(event) || typeof value !== 'boolean') return
     if (value !== interactive) setInteractive(value)
   })
   ipcMain.on(companionChannels.showContextMenu, (event) => {
-    if (event.sender !== win.webContents || !interactive) return
+    if (!fromCompanion(event) || !interactive || dragging) return
     options.onContextMenu()
   })
+  ipcMain.on(companionChannels.dragStart, (event) => {
+    if (!fromCompanion(event) || !interactive || dragging) return
+    dragging = true
+    options.onDragStart()
+  })
+  ipcMain.on(companionChannels.dragEnd, (event) => {
+    if (!fromCompanion(event) || !dragging) return
+    dragging = false
+    options.onDragEnd()
+  })
 
-  // Keep the window on screen when the taskbar or the displays change.
-  screen.on('display-metrics-changed', reposition)
-  screen.on('display-added', reposition)
-  screen.on('display-removed', reposition)
   win.on('closed', () => {
-    ipcMain.removeAllListeners(companionChannels.setInteractive)
-    ipcMain.removeAllListeners(companionChannels.showContextMenu)
-    screen.off('display-metrics-changed', reposition)
-    screen.off('display-added', reposition)
-    screen.off('display-removed', reposition)
+    for (const channel of [
+      companionChannels.setInteractive,
+      companionChannels.showContextMenu,
+      companionChannels.dragStart,
+      companionChannels.dragEnd,
+    ]) {
+      ipcMain.removeAllListeners(channel)
+    }
   })
 
   const devUrl = process.env['ELECTRON_RENDERER_URL']
@@ -102,17 +114,30 @@ export function createCompanion(options: CompanionOptions): Companion {
       win.showInactive()
     },
     hide() {
+      if (dragging) {
+        dragging = false
+        options.onDragEnd()
+      }
       setInteractive(false)
       win.hide()
     },
-    isSleeping: () => sleeping,
-    setSleeping(value) {
-      sleeping = value
-      win.webContents.send(companionChannels.sleepChanged, value)
+    setBounds(bounds) {
+      if (win.isDestroyed()) return
+      win.setBounds(bounds)
+      // The renderer gets no mouse event when the window moves under a still
+      // pointer, so tell it where the pointer is now. Without this, Kopo could
+      // walk away and leave a patch of window that blocks clicks.
+      const cursor = screen.getCursorScreenPoint()
+      if (interactive || isInsideRect(bounds, cursor)) {
+        win.webContents.send(
+          companionChannels.pointerMoved,
+          cursor.x - bounds.x,
+          cursor.y - bounds.y,
+        )
+      }
+    },
+    showMode(mode) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.modeChanged, mode)
     },
   }
-}
-
-function placeOnPrimaryDisplay(): ReturnType<typeof companionBounds> {
-  return companionBounds(screen.getPrimaryDisplay().workArea, companionSize)
 }
