@@ -1,10 +1,10 @@
-// Turns cursor movement and keyboard activity into events on the core bus.
+// Turns cursor movement, keyboard activity and mouse presses into events on the core bus.
 
 import { screen } from 'electron'
 import type { Vec } from '../../shared/geometry'
 import type { CoreBus } from '../core-events'
 import { createCursorPoller } from './cursor-poller'
-import { startKeyboardActivity } from './keyboard-activity'
+import { startActivityHook } from './activity-hook'
 
 export interface InputService {
   setCursorRate(rate: number): void
@@ -20,11 +20,14 @@ export function createInputService(bus: CoreBus, cursorRate: number): InputServi
   })
 
   let stopped = false
-  let stopKeyboard: (() => void) | undefined
-  void startKeyboardActivity((at) => bus.emit('key.pressed', { at })).then((stop) => {
+  let stopHook: (() => void) | undefined
+  void startActivityHook({
+    onKey: (at) => bus.emit('key.pressed', { at }),
+    onMousePress: (at) => bus.emit('mouse.pressed', { at }),
+  }).then((stop) => {
     if (stopped) stop?.()
-    else stopKeyboard = stop
-    if (!stop) console.info('Keyboard activity is off (uiohook-napi not available).')
+    else stopHook = stop
+    if (!stop) console.info('Keyboard and mouse activity is off (uiohook-napi not available).')
   })
 
   return {
@@ -33,8 +36,8 @@ export function createInputService(bus: CoreBus, cursorRate: number): InputServi
     stop() {
       stopped = true
       poller.stop()
-      stopKeyboard?.()
-      stopKeyboard = undefined
+      stopHook?.()
+      stopHook = undefined
     },
   }
 }
