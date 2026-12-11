@@ -15,6 +15,9 @@ const bridge: CompanionBridge = {
   dragEnd() {
     ipcRenderer.send(companionChannels.dragEnd)
   },
+  pet() {
+    ipcRenderer.send(companionChannels.pet)
+  },
   setSkinSize(size) {
     ipcRenderer.send(companionChannels.setSkinSize, size.width, size.height)
   },
@@ -32,8 +35,8 @@ const bridge: CompanionBridge = {
 
 function isPose(value: unknown): value is CompanionPose {
   if (typeof value !== 'object' || value === null) return false
-  const { mode, facing } = value as Record<string, unknown>
-  return typeof mode === 'string' && (facing === 1 || facing === -1)
+  const { mode, facing, bounces } = value as Record<string, unknown>
+  return typeof mode === 'string' && (facing === 1 || facing === -1) && typeof bounces === 'number'
 }
 
 contextBridge.exposeInMainWorld('kopoCompanion', bridge)

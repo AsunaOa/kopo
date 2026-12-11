@@ -2,9 +2,11 @@
 // looks. The default skin uses this same interface, so a skin plugin can
 // replace it completely.
 
-// What Kopo is doing. More modes will be added; a skin should draw an unknown
-// mode like `idle`.
-export type KopoMode = 'idle' | 'walk' | 'sleep' | 'fall' | 'drag'
+// What Kopo is doing. `typing`, `surprised` and `petted` are short reactions
+// to the user. More modes will be added; a skin should draw an unknown mode
+// like `idle`.
+export type KopoMode =
+  'idle' | 'walk' | 'sleep' | 'fall' | 'drag' | 'typing' | 'surprised' | 'petted'
 
 export type KopoExpression = 'neutral' | 'happy' | 'surprised' | 'sleepy' | 'focused'
 

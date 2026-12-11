@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   advanceAnimator,
+  bounce,
   createAnimator,
   expressionFor,
   frameOf,
@@ -77,6 +78,11 @@ describe('gazeTarget', () => {
     expect(gazeTarget('idle', 1, undefined)).toEqual({ x: 0, y: 0 })
   })
 
+  it('watches the keyboard while the user types, unless the pointer is close', () => {
+    expect(gazeTarget('typing', 1, { x: 900, y: -400 })).toEqual({ x: 0, y: 0.6 })
+    expect(gazeTarget('typing', 1, { x: 60, y: 0 }).x).toBeCloseTo(0.5)
+  })
+
   it('does not look around while asleep', () => {
     expect(gazeTarget('sleep', 1, { x: 30, y: 0 })).toEqual({ x: 0, y: 0 })
   })
@@ -99,6 +105,13 @@ describe('expressionFor', () => {
     expect(expressionFor('walk', 5)).toBe('neutral')
     expect(expressionFor('sleep', 5)).toBe('sleepy')
     expect(expressionFor('fall', 0)).toBe('surprised')
+  })
+
+  it('reacts to the user', () => {
+    expect(expressionFor('surprised', 0.2)).toBe('surprised')
+    expect(expressionFor('petted', 0.2)).toBe('happy')
+    expect(expressionFor('typing', 0.5)).toBe('happy')
+    expect(expressionFor('typing', 3)).toBe('focused')
   })
 
   it('is surprised when picked up, then happy', () => {
@@ -150,6 +163,20 @@ describe('animator', () => {
     expect(squashKick('idle', 'walk')).toBe(0)
     expect(squashKick('walk', 'drag')).toBeLessThan(0)
     expect(squashKick('sleep', 'idle')).toBeLessThan(0)
+  })
+
+  it('jumps when surprised and squishes when petted', () => {
+    expect(squashKick('idle', 'surprised')).toBeLessThan(-3)
+    expect(squashKick('walk', 'petted')).toBeGreaterThan(2)
+    const jumped = run(setPose(createAnimator(), 'surprised', 1), 0.06)
+    expect(frameOf(jumped).squash).toBeLessThan(-0.1)
+  })
+
+  it('bounces a little on each typing beat', () => {
+    const typing = run(setPose(createAnimator(), 'typing', 1), 2)
+    const bounced = run(bounce(typing), 0.06)
+    expect(frameOf(bounced).squash).toBeGreaterThan(frameOf(typing).squash + 0.05)
+    expect(Math.abs(frameOf(run(bounced, 2)).squash)).toBeLessThan(0.01)
   })
 
   it('turns its eyes toward the pointer smoothly', () => {

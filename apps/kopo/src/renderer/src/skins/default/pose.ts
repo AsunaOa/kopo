@@ -20,6 +20,7 @@ export interface BodyPose {
   blink: number
 }
 
+// Modes it does not know are drawn like idle.
 export function bodyPose(frame: SkinFrame, config: DefaultSkinConfig, blink: number): BodyPose {
   const { time, mode, facing, squash } = frame
   const asleep = mode === 'sleep'
@@ -41,6 +42,10 @@ export function bodyPose(frame: SkinFrame, config: DefaultSkinConfig, blink: num
     rightFootLift = Math.max(0, -swing) * config.walk.footLift
     lean = facing * config.walk.lean
   }
+  if (mode === 'petted') {
+    // A happy little wiggle.
+    lean = Math.sin(time * 14) * 0.07
+  }
   if (!grounded) {
     // Little paddling feet in the air.
     const paddle = Math.sin(time * 9)
@@ -51,6 +56,7 @@ export function bodyPose(frame: SkinFrame, config: DefaultSkinConfig, blink: num
   let sproutAngle = Math.sin(time * 1.7) * 0.1
   if (mode === 'walk') sproutAngle -= facing * 0.18
   if (mode === 'drag') sproutAngle += Math.sin(time * 7) * 0.25
+  if (mode === 'petted') sproutAngle += Math.sin(time * 14) * 0.15
   if (mode === 'fall') sproutAngle *= 0.3
   if (asleep) sproutAngle = 0.5 + Math.sin(time * 0.8) * 0.05
   // The sprout lags behind squash and stretch, like a spring of its own.

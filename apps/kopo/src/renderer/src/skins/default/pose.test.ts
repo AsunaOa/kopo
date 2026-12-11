@@ -58,6 +58,15 @@ describe('bodyPose', () => {
     expect(stretched.scaleY).toBeGreaterThan(1.15)
   })
 
+  it('wiggles while petted and stays on the floor for every reaction', () => {
+    const leans = over({ mode: 'petted' }, 1).map((p) => p.lean)
+    expect(Math.max(...leans)).toBeGreaterThan(0.05)
+    expect(Math.min(...leans)).toBeLessThan(-0.05)
+    for (const mode of ['typing', 'surprised', 'petted'] as const) {
+      expect(bodyPose({ ...base, mode }, config, 0).grounded).toBe(true)
+    }
+  })
+
   it('passes the blink through when awake', () => {
     expect(bodyPose(base, config, 0.7).blink).toBe(0.7)
   })

@@ -2,18 +2,17 @@ import type { Rect, Size, Vec } from '../geometry'
 
 // Adding a mode means adding it here and giving it an entry in the `modes`
 // table (modes.ts). The compiler points at the table until it is done.
-export type Mode = 'idle' | 'walk' | 'sleep' | 'fall' | 'drag'
+// `typing`, `surprised` and `petted` are short reactions to the user.
+export type Mode = 'idle' | 'walk' | 'sleep' | 'fall' | 'drag' | 'typing' | 'surprised' | 'petted'
 
 export type Facing = -1 | 1
-
-export type ActivitySource = 'cursor' | 'key'
 
 export interface BehaviourState {
   mode: Mode
   // Seconds spent in the current mode.
   modeTime: number
-  // How long the current idle or walk lasts before Kopo picks what to do next.
-  // 0 for modes that end on an event instead.
+  // How long the current idle, walk or reaction lasts before Kopo picks what
+  // to do next. 0 for modes that end on an event instead.
   modeDuration: number
   // Bottom centre of Kopo (where its feet are), in screen coordinates.
   position: Vec
@@ -32,11 +31,30 @@ export interface BehaviourState {
   size: Size
   // State of the random generator, so `step` stays pure and repeatable.
   seed: number
+  // Seconds since the engine started. Reactions use it for their rate limits.
+  clock: number
+  // Last cursor position and when it was seen, to measure its speed.
+  cursor: (Vec & { at: number }) | undefined
+  // Key presses in a row, each less than `keyGap` after the previous one.
+  keyStreak: number
+  lastKeyAt: number
+  lastPetAt: number
+  // Kopo is not surprised again before this time.
+  surpriseReadyAt: number
+  // Counts the little bounces Kopo makes while watching the user type. The
+  // renderer animates one bounce each time it goes up.
+  bounces: number
+  lastBounceAt: number
 }
 
 export type BehaviourEvent =
   | { type: 'tick' }
-  | { type: 'activity'; source: ActivitySource }
+  // The cursor moved. `pointer` is its position in screen coordinates.
+  | { type: 'cursor'; pointer: Vec }
+  // A key was pressed. Never which one.
+  | { type: 'key' }
+  // A click on Kopo that was not a drag.
+  | { type: 'pet' }
   | { type: 'drag.start'; pointer: Vec }
   | { type: 'drag.move'; pointer: Vec }
   | { type: 'drag.end' }
@@ -62,6 +80,27 @@ export interface BehaviourConfig {
   maxStep: number
   // How far above the floor Kopo can be and still count as standing on it.
   groundTolerance: number
+
+  // Surprise: the cursor passes at least this fast (px/s) ...
+  startleSpeed: number
+  // ... within this distance (px) of the centre of Kopo's body.
+  startleDistance: number
+  surpriseDuration: number
+  // Shortest time between two surprises.
+  surpriseCooldown: number
+
+  // Typing: this many key presses in a row, each within `keyGap` seconds of
+  // the previous one, start the typing reaction ...
+  typingStreak: number
+  keyGap: number
+  // ... which ends this long after the last key.
+  typingLinger: number
+  // Shortest time between two typing bounces.
+  bounceGap: number
+
+  pettedDuration: number
+  // Clicks closer together than this are one pet.
+  petGap: number
 }
 
 export const defaultBehaviourConfig: BehaviourConfig = {
@@ -74,4 +113,17 @@ export const defaultBehaviourConfig: BehaviourConfig = {
   walkChance: 0.4,
   maxStep: 0.1,
   groundTolerance: 0.5,
+
+  startleSpeed: 2200,
+  startleDistance: 110,
+  surpriseDuration: 0.9,
+  surpriseCooldown: 8,
+
+  typingStreak: 3,
+  keyGap: 1.5,
+  typingLinger: 2.5,
+  bounceGap: 0.3,
+
+  pettedDuration: 1.4,
+  petGap: 0.5,
 }

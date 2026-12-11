@@ -25,8 +25,8 @@ const calm: BehaviourConfig = {
 const restless: BehaviourConfig = { ...calm, walkChance: 1 }
 
 const tick: BehaviourEvent = { type: 'tick' }
-const cursor: BehaviourEvent = { type: 'activity', source: 'cursor' }
-const key: BehaviourEvent = { type: 'activity', source: 'key' }
+const cursor: BehaviourEvent = { type: 'cursor', pointer: { x: 0, y: 0 } }
+const key: BehaviourEvent = { type: 'key' }
 
 function standing(config: BehaviourConfig = calm, x = 500): BehaviourState {
   return createBehaviourState({ workArea, size, position: { x, y: floor } }, config)

@@ -4,6 +4,7 @@
 import type { KopoExpression, KopoMode, SkinFrame } from '@kopo/plugin-api'
 import {
   advanceAnimator,
+  bounce,
   createAnimator,
   frameOf,
   setPointer,
@@ -56,6 +57,9 @@ addTile(modeRow, 'walk', 'walk', { pace: true })
 addTile(modeRow, 'sleep', 'sleep')
 addTile(modeRow, 'fall', 'fall')
 addTile(modeRow, 'drag', 'drag')
+addTile(modeRow, 'typing', 'typing')
+addTile(modeRow, 'surprised', 'surprised')
+addTile(modeRow, 'petted', 'petted')
 
 const expressionRow = document.getElementById('expression-row') as HTMLElement
 for (const expression of ['neutral', 'happy', 'surprised', 'sleepy', 'focused'] as const) {
@@ -80,6 +84,8 @@ let liveFacing: -1 | 1 = 1
 // Height of the body above the floor while dropped.
 let liveHeight = 0
 let liveFallSpeed = 0
+// Pretend typing: a bounce every so often while in typing mode.
+let nextBounce = 0
 
 const modeButtons = document.getElementById('modes') as HTMLElement
 const buttons = new Map<string, HTMLButtonElement>()
@@ -88,7 +94,7 @@ function setLiveMode(mode: KopoMode): void {
   liveAnimator = setPose(liveAnimator, mode, liveFacing)
   for (const [name, button] of buttons) button.setAttribute('aria-pressed', String(name === mode))
 }
-for (const mode of ['idle', 'walk', 'sleep', 'drag'] as const) {
+for (const mode of ['idle', 'walk', 'sleep', 'drag', 'typing', 'surprised', 'petted'] as const) {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = mode
@@ -172,6 +178,10 @@ function animate(now: number): void {
   if (liveMode === 'walk') {
     ;[liveX, liveFacing] = walk(liveX, liveFacing, dt, live.width)
     liveAnimator = setPose(liveAnimator, 'walk', liveFacing)
+  }
+  if (liveMode === 'typing' && now >= nextBounce) {
+    liveAnimator = bounce(liveAnimator)
+    nextBounce = now + 300 + Math.random() * 500
   }
   if (liveMode === 'fall') {
     liveFallSpeed += 2000 * dt

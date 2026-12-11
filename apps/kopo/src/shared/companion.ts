@@ -15,6 +15,8 @@ export const skinSizeLimits = { min: 16, max: 240 } as const
 export interface CompanionPose {
   mode: Mode
   facing: Facing
+  // Goes up by one for each small bounce while the user types.
+  bounces: number
 }
 
 export const companionChannels = {
@@ -22,6 +24,7 @@ export const companionChannels = {
   showContextMenu: 'companion:show-context-menu',
   dragStart: 'companion:drag-start',
   dragEnd: 'companion:drag-end',
+  pet: 'companion:pet',
   setSkinSize: 'companion:set-skin-size',
   poseChanged: 'companion:pose-changed',
   pointerMoved: 'companion:pointer-moved',
@@ -35,6 +38,8 @@ export interface CompanionBridge {
   // The pointer was pressed on Kopo and moved far enough to count as a drag.
   dragStart(): void
   dragEnd(): void
+  // A click on Kopo that did not turn into a drag.
+  pet(): void
   // Size of the skin being drawn, so walking and collisions match what is on screen.
   setSkinSize(size: Size): void
   onPoseChanged(handler: (pose: CompanionPose) => void): void

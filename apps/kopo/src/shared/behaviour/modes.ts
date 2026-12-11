@@ -102,6 +102,36 @@ export const modes: { [M in Mode]: ModeBehaviour } = {
     },
   },
 
+  typing: {
+    // Kopo stops and watches the user type, bouncing now and then (see reactions.ts).
+    enter(state) {
+      return { ...state, velocity: still }
+    },
+    update(state, _event, _dt, config) {
+      const grounded = keepOnGround(state, config)
+      if (grounded.mode !== state.mode) return grounded
+      if (grounded.sleepRequested) return enterMode(grounded, 'sleep', config)
+      if (grounded.clock - grounded.lastKeyAt >= config.typingLinger) {
+        return enterMode(grounded, 'idle', config)
+      }
+      return grounded
+    },
+  },
+
+  surprised: {
+    enter(state, config) {
+      return { ...state, velocity: still, modeDuration: config.surpriseDuration }
+    },
+    update: updateReaction,
+  },
+
+  petted: {
+    enter(state, config) {
+      return { ...state, velocity: still, modeDuration: config.pettedDuration }
+    },
+    update: updateReaction,
+  },
+
   drag: {
     enter(state) {
       return { ...state, velocity: still }
@@ -120,6 +150,20 @@ export const modes: { [M in Mode]: ModeBehaviour } = {
       return state
     },
   },
+}
+
+// Timed reactions stand still, then go back to idle.
+function updateReaction(
+  state: BehaviourState,
+  _event: BehaviourEvent,
+  _dt: number,
+  config: BehaviourConfig,
+): BehaviourState {
+  const grounded = keepOnGround(state, config)
+  if (grounded.mode !== state.mode) return grounded
+  if (grounded.sleepRequested) return enterMode(grounded, 'sleep', config)
+  if (grounded.modeTime >= grounded.modeDuration) return enterMode(grounded, 'idle', config)
+  return grounded
 }
 
 function shouldSleep(state: BehaviourState, config: BehaviourConfig): boolean {

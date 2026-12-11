@@ -7,6 +7,7 @@ import { drawBody, drawFeet, drawShadow, drawSprout } from './body'
 import { defaultSkinConfig, type DefaultSkinConfig } from './config'
 import { drawFace } from './face'
 import { bodyPose } from './pose'
+import { drawHearts } from './hearts'
 import { drawSleepMarks } from './sleep-marks'
 
 export { defaultSkinConfig, type DefaultSkinConfig } from './config'
@@ -42,6 +43,9 @@ export function createDefaultSkin(config: DefaultSkinConfig = defaultSkinConfig)
       if (frame.mode === 'sleep') {
         ctx.translate(body.width * 0.3, -body.height * 0.45)
         drawSleepMarks(ctx, config, frame.time)
+      } else if (frame.mode === 'petted') {
+        ctx.translate(0, -body.height * 0.5)
+        drawHearts(ctx, config, frame.time)
       }
       ctx.restore()
     },

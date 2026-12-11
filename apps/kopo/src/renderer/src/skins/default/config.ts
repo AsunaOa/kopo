@@ -55,6 +55,7 @@ export interface DefaultSkinConfig {
     leaf: string
     leafVein: string
     sleepMark: string
+    heart: string
   }
 }
 
@@ -97,5 +98,6 @@ export const defaultSkinConfig: DefaultSkinConfig = {
     leaf: '#93d97f',
     leafVein: 'rgba(60, 130, 70, 0.6)',
     sleepMark: 'rgba(124, 166, 158, 0.95)',
+    heart: '#ff7d99',
   },
 }

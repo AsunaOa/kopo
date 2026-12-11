@@ -4,6 +4,7 @@
 
 import type { Rect, Size, Vec } from '../geometry'
 import { enterMode, floorOf, modes } from './modes'
+import { onCursor, onKey, onPet } from './reactions'
 import {
   defaultBehaviourConfig,
   type BehaviourConfig,
@@ -40,6 +41,14 @@ export function createBehaviourState(
     workArea,
     size,
     seed: init.seed ?? 1,
+    clock: 0,
+    cursor: undefined,
+    keyStreak: 0,
+    lastKeyAt: -Infinity,
+    lastPetAt: -Infinity,
+    surpriseReadyAt: 0,
+    bounces: 0,
+    lastBounceAt: -Infinity,
   }
   const startsInAir = position.y < floorOf(base) - config.groundTolerance
   return enterMode(base, startsInAir ? 'fall' : 'idle', config)
@@ -58,12 +67,14 @@ export function step(
     ...state,
     modeTime: state.modeTime + elapsed,
     inactiveFor: state.inactiveFor + elapsed,
+    clock: state.clock + elapsed,
   }
   const handled = handleSharedEvent(timed, event, config)
   return modes[handled.mode].update(handled, event, Math.min(elapsed, config.maxStep), config)
 }
 
-// What an event does whatever the mode. Mode specific reactions live in modes.ts.
+// What an event does whatever the mode. Mode specific behaviour lives in
+// modes.ts, reactions to the user in reactions.ts.
 function handleSharedEvent(
   state: BehaviourState,
   event: BehaviourEvent,
@@ -72,8 +83,12 @@ function handleSharedEvent(
   switch (event.type) {
     case 'tick':
       return state
-    case 'activity':
-      return { ...state, inactiveFor: 0 }
+    case 'cursor':
+      return onCursor(state, event.pointer, config)
+    case 'key':
+      return onKey(state, config)
+    case 'pet':
+      return onPet(state, config)
     case 'sleep':
       return { ...state, sleepRequested: true }
     case 'wake':

@@ -45,6 +45,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     const now = performance.now()
     const previous = state.mode
     const previousFacing = state.facing
+    const previousBounces = state.bounces
     state = step(state, event, (now - lastStep) / 1000)
     lastStep = now
 
@@ -53,7 +54,13 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
       bounds = next
       companion.setBounds(next)
     }
-    if (state.mode !== previous || state.facing !== previousFacing) showPose()
+    if (
+      state.mode !== previous ||
+      state.facing !== previousFacing ||
+      state.bounces !== previousBounces
+    ) {
+      showPose()
+    }
     if (state.mode !== previous) {
       input.setCursorRate(cursorRate(state.mode))
       bus.emit('kopo.modeChanged', { mode: state.mode, previous, at: Date.now() })
@@ -62,7 +69,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
   }
 
   function showPose(): void {
-    companion.showPose({ mode: state.mode, facing: state.facing })
+    companion.showPose({ mode: state.mode, facing: state.facing, bounces: state.bounces })
   }
 
   // The work area of the display under Kopo's body. Picked from the body
@@ -87,10 +94,11 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
   const unsubscribe = [
     bus.on('cursor.moved', ({ x, y }) => {
       if (state.mode === 'drag') feed({ type: 'drag.move', pointer: { x, y } })
-      else feed({ type: 'activity', source: 'cursor' })
+      else feed({ type: 'cursor', pointer: { x, y } })
       companion.showPointer({ x, y })
     }),
-    bus.on('key.pressed', () => feed({ type: 'activity', source: 'key' })),
+    bus.on('key.pressed', () => feed({ type: 'key' })),
+    bus.on('kopo.petted', () => feed({ type: 'pet' })),
     bus.on('kopo.dragStarted', () => {
       feed({ type: 'drag.start', pointer: screen.getCursorScreenPoint() })
     }),

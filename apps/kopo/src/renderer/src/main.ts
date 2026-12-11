@@ -9,6 +9,7 @@ import type { Vec } from '../../shared/geometry'
 import { hitTest, type HitRegion } from '../../shared/hit-test'
 import {
   advanceAnimator,
+  bounce,
   createAnimator,
   frameOf,
   setPointer,
@@ -26,6 +27,7 @@ const skin: Skin = createDefaultSkin()
 bridge.setSkinSize(skin.size)
 
 let animator: AnimatorState = createAnimator()
+let lastBounces: number | undefined
 let interactive = false
 // Screen position where the left button went down on Kopo, until it is released.
 let pressedAt: Vec | undefined
@@ -98,6 +100,9 @@ function release(event: PointerEvent): void {
   if (dragging) {
     dragging = false
     bridge.dragEnd()
+  } else if (event.type === 'pointerup' && hitTest(regions(), event.clientX, event.clientY)) {
+    // Pressed and released on Kopo without moving: a pet.
+    bridge.pet()
   }
   updateInteractive(event.clientX, event.clientY)
 }
@@ -131,8 +136,10 @@ window.addEventListener('contextmenu', (event) => {
 })
 window.addEventListener('resize', resize)
 
-bridge.onPoseChanged(({ mode, facing }) => {
+bridge.onPoseChanged(({ mode, facing, bounces }) => {
   animator = setPose(animator, toSkinMode(mode), facing)
+  if (lastBounces !== undefined && bounces > lastBounces) animator = bounce(animator)
+  lastBounces = bounces
 })
 bridge.onPointerMoved((x, y) => {
   updatePointer(x, y)

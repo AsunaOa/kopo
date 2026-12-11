@@ -25,6 +25,7 @@ export interface CompanionOptions {
   onContextMenu(): void
   onDragStart(): void
   onDragEnd(): void
+  onPet(): void
   onSkinSize(size: Size): void
 }
 
@@ -96,6 +97,10 @@ export function createCompanion(options: CompanionOptions): Companion {
     options.onDragEnd()
   })
 
+  ipcMain.on(companionChannels.pet, (event) => {
+    if (!fromCompanion(event) || !interactive || dragging) return
+    options.onPet()
+  })
   ipcMain.on(companionChannels.setSkinSize, (event, width: unknown, height: unknown) => {
     if (!fromCompanion(event) || !isSkinLength(width) || !isSkinLength(height)) return
     options.onSkinSize({ width, height })
@@ -112,6 +117,7 @@ export function createCompanion(options: CompanionOptions): Companion {
       companionChannels.showContextMenu,
       companionChannels.dragStart,
       companionChannels.dragEnd,
+      companionChannels.pet,
       companionChannels.setSkinSize,
     ]) {
       ipcMain.removeAllListeners(channel)

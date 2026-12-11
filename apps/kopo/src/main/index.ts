@@ -39,6 +39,7 @@ if (!app.requestSingleInstanceLock()) {
       onContextMenu: () => showCompanionMenu(t),
       onDragStart: () => bus.emit('kopo.dragStarted', { at: Date.now() }),
       onDragEnd: () => bus.emit('kopo.dragEnded', { at: Date.now() }),
+      onPet: () => bus.emit('kopo.petted', { at: Date.now() }),
       onSkinSize: (size) => driver?.setSize(size),
     })
     input = createInputService(bus, 30)

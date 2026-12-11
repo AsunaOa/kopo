@@ -12,6 +12,8 @@ export interface CoreEvents {
   // The user pressed Kopo and moved far enough to drag it, then released it.
   'kopo.dragStarted': { at: number }
   'kopo.dragEnded': { at: number }
+  // A click on Kopo that was not a drag.
+  'kopo.petted': { at: number }
 }
 
 export type CoreBus = EventBus<CoreEvents>
