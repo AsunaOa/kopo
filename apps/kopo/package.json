@@ -1,0 +1,22 @@
+{
+  "name": "kopo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A small spirit that lives on your desktop",
+  "license": "MIT",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "predev": "install-electron",
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "prepreview": "install-electron",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "electron": "^45.7.0",
+    "electron-vite": "^6.0.0",
+    "vite": "^8.4.2"
+  }
+}
