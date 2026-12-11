@@ -1,0 +1,36 @@
+// Skins draw Kopo. The core decides what Kopo does; a skin only decides how it
+// looks. The default skin uses this same interface, so a skin plugin can
+// replace it completely.
+
+// What Kopo is doing. More modes will be added; a skin should draw an unknown
+// mode like `idle`.
+export type KopoMode = 'idle' | 'walk' | 'sleep' | 'fall' | 'drag'
+
+export type KopoExpression = 'neutral' | 'happy' | 'surprised' | 'sleepy' | 'focused'
+
+export interface SkinFrame {
+  mode: KopoMode
+  // -1 when Kopo faces left, 1 when it faces right.
+  facing: -1 | 1
+  // Where Kopo looks: a vector of length 0 (straight ahead) to 1 (as far as it
+  // can look). x grows to the right, y grows downwards.
+  gaze: { x: number; y: number }
+  expression: KopoExpression
+  // Spring-driven squash and stretch, roughly -0.3 (tall and thin) to 0.3
+  // (short and wide). 0 is the rest shape.
+  squash: number
+  // Seconds since the skin started drawing. Use it for breathing, blinking,
+  // walking steps and anything else that loops.
+  time: number
+}
+
+export interface Skin {
+  id: string
+  // Kopo's box in CSS pixels. The core uses it for walking, collisions and
+  // hit testing, so keep the visible body inside it.
+  size: { width: number; height: number }
+  // Called every animation frame. The context is translated so that (0, 0) is
+  // the bottom centre of Kopo's box (where its feet touch the floor), y grows
+  // downwards, and it is already cleared and scaled for the screen density.
+  draw(ctx: CanvasRenderingContext2D, frame: SkinFrame): void
+}
