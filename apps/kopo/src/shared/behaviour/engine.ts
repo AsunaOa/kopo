@@ -49,6 +49,7 @@ export function createBehaviourState(
     surpriseReadyAt: 0,
     bounces: 0,
     lastBounceAt: -Infinity,
+    menuOpen: false,
   }
   const startsInAir = position.y < floorOf(base) - config.groundTolerance
   return enterMode(base, startsInAir ? 'fall' : 'idle', config)
@@ -93,6 +94,8 @@ function handleSharedEvent(
       return { ...state, sleepRequested: true }
     case 'wake':
       return { ...state, sleepRequested: false, inactiveFor: 0 }
+    case 'menu':
+      return { ...state, menuOpen: event.open, inactiveFor: 0 }
     case 'workArea.changed':
       return { ...state, workArea: event.workArea }
     case 'size.changed':

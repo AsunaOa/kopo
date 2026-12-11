@@ -56,6 +56,7 @@ export const modes: { [M in Mode]: ModeBehaviour } = {
       const grounded = keepOnGround(state, config)
       if (grounded.mode !== state.mode) return grounded
       if (shouldSleep(grounded, config)) return enterMode(grounded, 'sleep', config)
+      if (grounded.menuOpen) return enterMode(grounded, 'idle', config)
       const walked = bounceOffWalls({
         ...grounded,
         position: {
@@ -167,12 +168,13 @@ function updateReaction(
 }
 
 function shouldSleep(state: BehaviourState, config: BehaviourConfig): boolean {
-  return state.sleepRequested || state.inactiveFor >= config.sleepAfter
+  return state.sleepRequested || (!state.menuOpen && state.inactiveFor >= config.sleepAfter)
 }
 
 function chooseNext(state: BehaviourState, config: BehaviourConfig): BehaviourState {
   const [roll, next] = random(state)
-  return enterMode(next, roll < config.walkChance ? 'walk' : 'idle', config)
+  const walk = roll < config.walkChance && !state.menuOpen
+  return enterMode(next, walk ? 'walk' : 'idle', config)
 }
 
 export function floorOf(state: BehaviourState): number {

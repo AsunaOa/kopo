@@ -45,6 +45,9 @@ export interface BehaviourState {
   // renderer animates one bounce each time it goes up.
   bounces: number
   lastBounceAt: number
+  // The arc menu is open. Kopo stands still so the icons stay under the
+  // pointer, and does not doze off while the user looks at them.
+  menuOpen: boolean
 }
 
 export type BehaviourEvent =
@@ -60,6 +63,7 @@ export type BehaviourEvent =
   | { type: 'drag.end' }
   | { type: 'sleep' }
   | { type: 'wake' }
+  | { type: 'menu'; open: boolean }
   | { type: 'workArea.changed'; workArea: Rect }
   | { type: 'size.changed'; size: Size }
 

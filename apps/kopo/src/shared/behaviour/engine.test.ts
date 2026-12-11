@@ -367,6 +367,37 @@ describe('drag', () => {
   })
 })
 
+describe('arc menu', () => {
+  const menuOpen: BehaviourEvent = { type: 'menu', open: true }
+  const menuClosed: BehaviourEvent = { type: 'menu', open: false }
+
+  it('stops walking when the menu opens, so the icons stay put', () => {
+    const state = send(walking(500, 1, restless), menuOpen, restless)
+    expect(state.mode).toBe('idle')
+    expect(state.velocity).toEqual({ x: 0, y: 0 })
+    const later = run(state, 30, restless)
+    expect(later.mode).toBe('idle')
+    expect(later.position).toEqual(state.position)
+  })
+
+  it('walks again once the menu closes', () => {
+    const open = run(send(standing(restless), menuOpen, restless), 5, restless)
+    const closed = run(send(open, menuClosed, restless), 5, restless)
+    expect(closed.mode).toBe('walk')
+  })
+
+  it('does not doze off while the menu is open', () => {
+    const state = run(send(standing(), menuOpen), 120)
+    expect(state.mode).toBe('idle')
+    expect(run(send(state, menuClosed), 60.1).mode).toBe('sleep')
+  })
+
+  it('still sleeps when asked to', () => {
+    const state = send(send(standing(), menuOpen), { type: 'sleep' })
+    expect(run(state, 1).mode).toBe('sleep')
+  })
+})
+
 describe('work area and size', () => {
   it('falls when the floor drops away', () => {
     const changed = send(standing(), {
