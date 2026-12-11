@@ -4,7 +4,7 @@ Thanks for your interest. Kopo is early, so the best way to help right now is to
 
 ## Setup
 
-Requirements: Node.js 20 or later, npm.
+Requirements: Node.js 22.12 or later, npm.
 
 ```
 npm install
