@@ -1,5 +1,6 @@
 import { app, Menu, type Tray } from 'electron'
 import { createTranslator, resolveLocale, type Translate } from '../shared/i18n'
+import { createArcMenuHost, type ArcMenuHost } from './arc-menu-host'
 import { createCompanion, type Companion } from './companion-window'
 import type { CoreEvents } from './core-events'
 import { createEventBus } from './event-bus'
@@ -10,6 +11,7 @@ import { createTray } from './tray'
 let companion: Companion | undefined
 let driver: KopoDriver | undefined
 let input: InputService | undefined
+let arcMenu: ArcMenuHost | undefined
 // Kept here so the tray icon is not garbage collected.
 let tray: Tray | undefined
 
@@ -41,9 +43,12 @@ if (!app.requestSingleInstanceLock()) {
       onDragEnd: () => bus.emit('kopo.dragEnded', { at: Date.now() }),
       onPet: () => bus.emit('kopo.petted', { at: Date.now() }),
       onSkinSize: (size) => driver?.setSize(size),
+      onMenuOpen: (open) => arcMenu?.setOpen(open),
+      onWake: () => driver?.setSleeping(false),
     })
     input = createInputService(bus, 30)
     driver = createKopoDriver({ companion, bus, input })
+    arcMenu = createArcMenuHost(companion, bus, driver)
     tray = createTray(companion, t, () => app.quit())
   })
 
@@ -51,6 +56,7 @@ if (!app.requestSingleInstanceLock()) {
     // Remove the icon right away so Windows does not leave a ghost in the tray.
     tray?.destroy()
     // Stop the keyboard hook, or its thread can keep the process alive.
+    arcMenu?.stop()
     driver?.stop()
     input?.stop()
   })

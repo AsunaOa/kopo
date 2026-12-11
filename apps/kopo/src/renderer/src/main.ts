@@ -1,12 +1,13 @@
-// Companion renderer: animates and draws Kopo with the current skin, reports
-// when the pointer is over it so the main process can stop letting clicks
-// through, and tells it when a drag starts and ends. The main process moves
-// the window; this side only draws.
+// Companion renderer: animates and draws Kopo with the current skin and the
+// arc menu, reports when the pointer is over one of them so the main process
+// can stop letting clicks through, and tells it when a drag starts and ends.
+// The main process moves the window; this side only draws.
 import type { KopoMode, Skin } from '@kopo/plugin-api'
 import type { Mode } from '../../shared/behaviour'
 import { isDrag } from '../../shared/drag'
-import type { Vec } from '../../shared/geometry'
+import type { Rect, Vec } from '../../shared/geometry'
 import { hitTest, type HitRegion } from '../../shared/hit-test'
+import { createTranslator, resolveLocale } from '../../shared/i18n'
 import {
   advanceAnimator,
   bounce,
@@ -17,6 +18,8 @@ import {
   setScreenPosition,
   type AnimatorState,
 } from './animation/animator'
+import { createArcMenu } from './menu/controller'
+import { dummyItems } from './menu/items'
 import { builtInSkins, companionSkin } from './skins'
 import { createStage } from './stage'
 
@@ -33,6 +36,22 @@ let interactive = false
 // Screen position where the left button went down on Kopo, until it is released.
 let pressedAt: Vec | undefined
 let dragging = false
+// Icon of the arc menu the left button went down on.
+let pressedIcon: number | undefined
+// Last pointer position in window coordinates, undefined when unknown.
+let pointer: Vec | undefined
+// Where the arc menu may draw. The whole window until the main process says.
+let menuArea: Rect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
+
+const menu = createArcMenu({
+  items: dummyItems,
+  t: createTranslator(resolveLocale(navigator.language)),
+  onOpenChange(open) {
+    bridge.setMenuOpen(open)
+    // Resting the pointer on a sleeping Kopo wakes it up.
+    if (open && animator.mode === 'sleep') bridge.wake()
+  },
+})
 
 // Every engine mode must be one the public skin interface knows about.
 function toSkinMode(mode: Mode): KopoMode {
@@ -44,10 +63,33 @@ function feet(): Vec {
   return { x: window.innerWidth / 2, y: window.innerHeight }
 }
 
-function regions(): HitRegion[] {
+function kopoRegion(): HitRegion {
   const { width, height } = skin.size
   const radius = Math.min(width, height) / 2
-  return [{ kind: 'circle', x: feet().x, y: feet().y - height / 2, radius }]
+  return { kind: 'circle', x: feet().x, y: feet().y - height / 2, radius }
+}
+
+function regions(): HitRegion[] {
+  return [kopoRegion(), ...menu.regions()]
+}
+
+function onKopo(x: number, y: number): boolean {
+  return hitTest([kopoRegion()], x, y)
+}
+
+// Kopo can open the menu unless it is held, falling or being pressed.
+function canOpenMenu(): boolean {
+  return !pressedAt && !dragging && animator.mode !== 'drag' && animator.mode !== 'fall'
+}
+
+function placeMenu(): void {
+  const { width, height } = skin.size
+  menu.setPlacement({
+    anchor: { x: feet().x, y: feet().y - height / 2 },
+    kopoRadius: Math.max(width, height) / 2,
+    area: menuArea,
+    canvas: { width: window.innerWidth, height: window.innerHeight },
+  })
 }
 
 // Where the eyes roughly are, to aim the gaze from.
@@ -67,12 +109,19 @@ function animate(now: number): void {
   last = now
   // The window moves with Kopo, so its position tells how Kopo moves on screen.
   animator = setScreenPosition(animator, { x: window.screenX, y: window.screenY })
+  placeMenu()
+  menu.update(dt)
+  aimGaze()
   animator = advanceAnimator(animator, dt)
+  // Icons unfold and fold, so the shapes that take clicks change under a
+  // still pointer.
+  if (pointer) updateInteractive(pointer.x, pointer.y)
   // Asleep, Kopo barely moves: about 20 frames per second is plenty.
-  if (animator.mode !== 'sleep' || now - lastDrawn > 50) {
+  if (animator.mode !== 'sleep' || menu.phase() !== 'closed' || now - lastDrawn > 50) {
     lastDrawn = now
     stage.clear()
     stage.draw(skin, frameOf(animator), feet().x, feet().y)
+    stage.paint((ctx) => menu.draw(ctx))
   }
   requestAnimationFrame(animate)
 }
@@ -91,8 +140,17 @@ function updateInteractive(x: number, y: number): void {
 }
 
 function updatePointer(x: number, y: number): void {
+  pointer = { x, y }
+  const screen = { x: x + window.screenX, y: y + window.screenY }
+  menu.pointer(pointer, screen, canOpenMenu() && onKopo(x, y))
+  aimGaze()
+}
+
+// Kopo looks at the hovered icon, otherwise at the pointer.
+function aimGaze(): void {
+  const target = menu.hovered() ?? pointer
   const from = eyes()
-  animator = setPointer(animator, { x: x - from.x, y: y - from.y })
+  animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }
 
 function release(event: PointerEvent): void {
@@ -100,7 +158,17 @@ function release(event: PointerEvent): void {
   pressedAt = undefined
   const { canvas } = stage
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
-  if (dragging) {
+  if (pressedIcon !== undefined) {
+    const icon = pressedIcon
+    pressedIcon = undefined
+    if (
+      event.type === 'pointerup' &&
+      menu.iconAt({ x: event.clientX, y: event.clientY }) === icon
+    ) {
+      // Stand-in actions: Kopo hops, the menu closes.
+      if (menu.activate(icon)) animator = bounce(animator)
+    }
+  } else if (dragging) {
     dragging = false
     bridge.dragEnd()
   } else if (event.type === 'pointerup' && hitTest(regions(), event.clientX, event.clientY)) {
@@ -111,15 +179,25 @@ function release(event: PointerEvent): void {
 }
 
 stage.canvas.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || !hitTest(regions(), event.clientX, event.clientY)) return
+  if (event.button !== 0) return
+  const icon = menu.iconAt({ x: event.clientX, y: event.clientY })
+  if (icon !== undefined) {
+    pressedIcon = icon
+    pressedAt = { x: event.screenX, y: event.screenY }
+    stage.canvas.setPointerCapture(event.pointerId)
+    return
+  }
+  if (!onKopo(event.clientX, event.clientY)) return
   pressedAt = { x: event.screenX, y: event.screenY }
   // Keeps pointer events coming even if the pointer outruns the window.
   stage.canvas.setPointerCapture(event.pointerId)
 })
 
 window.addEventListener('pointermove', (event) => {
-  if (pressedAt && !dragging && isDrag(pressedAt, { x: event.screenX, y: event.screenY })) {
+  const moved = pressedAt && isDrag(pressedAt, { x: event.screenX, y: event.screenY })
+  if (moved && pressedIcon === undefined && !dragging) {
     dragging = true
+    menu.close('drag')
     bridge.dragStart()
   }
   updatePointer(event.clientX, event.clientY)
@@ -131,11 +209,14 @@ stage.canvas.addEventListener('pointercancel', release)
 stage.canvas.addEventListener('lostpointercapture', release)
 
 document.addEventListener('mouseleave', () => {
-  if (!pressedAt) setInteractive(false)
+  if (pressedAt) return
+  setInteractive(false)
+  pointer = undefined
+  menu.pointerLeft()
 })
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault()
-  if (!dragging && hitTest(regions(), event.clientX, event.clientY)) bridge.showContextMenu()
+  if (!dragging && onKopo(event.clientX, event.clientY)) bridge.showContextMenu()
 })
 window.addEventListener('resize', resize)
 
@@ -147,6 +228,10 @@ bridge.onPoseChanged(({ mode, facing, bounces }) => {
 bridge.onPointerMoved((x, y) => {
   updatePointer(x, y)
   updateInteractive(x, y)
+})
+bridge.onCloseMenu((reason) => menu.close(reason))
+bridge.onMenuArea((area) => {
+  menuArea = area
 })
 
 resize()

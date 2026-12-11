@@ -9,6 +9,8 @@ export interface Stage {
   clear(): void
   // (x, y) is where the skin's feet go, in CSS pixels. `scale` zooms in, for previews.
   draw(skin: Skin, frame: SkinFrame, x: number, y: number, scale?: number): void
+  // Draws anything else in CSS pixels, on top of what is there.
+  paint(draw: (ctx: CanvasRenderingContext2D) => void): void
 }
 
 export function createStage(canvas: HTMLCanvasElement = document.createElement('canvas')): Stage {
@@ -45,6 +47,13 @@ export function createStage(canvas: HTMLCanvasElement = document.createElement('
       } catch (error) {
         console.error(`Skin ${skin.id} failed to draw:`, error)
       }
+      ctx.restore()
+    },
+    paint(draw) {
+      if (!ctx) return
+      ctx.save()
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+      draw(ctx)
       ctx.restore()
     },
   }

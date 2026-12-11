@@ -3,6 +3,7 @@
 // follow it. The decisions themselves stay in the pure engine.
 
 import { screen } from 'electron'
+import { arcBounds } from '../shared/arc-layout'
 import { createBehaviourState, step, type BehaviourEvent } from '../shared/behaviour'
 import { companionSize, kopoSize } from '../shared/companion'
 import type { Rect, Size, Vec } from '../shared/geometry'
@@ -18,6 +19,8 @@ export interface KopoDriver {
   setSleeping(sleeping: boolean): void
   // Size of the skin the renderer draws.
   setSize(size: Size): void
+  // Kopo stands still while the arc menu is open.
+  setMenuOpen(open: boolean): void
   stop(): void
 }
 
@@ -37,6 +40,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     seed: Math.floor(Math.random() * 2 ** 32),
   })
   let lastStep = performance.now()
+  let menuArea: Rect | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
 
@@ -54,6 +58,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
       bounds = next
       companion.setBounds(next)
     }
+    showMenuArea()
     if (
       state.mode !== previous ||
       state.facing !== previousFacing ||
@@ -66,6 +71,14 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
       bus.emit('kopo.modeChanged', { mode: state.mode, previous, at: Date.now() })
       schedule()
     }
+  }
+
+  // Only changes near the edges of the work area, so it is sent only then.
+  function showMenuArea(force = false): void {
+    const area = arcBounds(bounds, state.workArea)
+    if (!force && menuArea && sameRect(area, menuArea)) return
+    menuArea = area
+    companion.showMenuArea(area)
   }
 
   function showPose(): void {
@@ -112,6 +125,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
   // Also after a reload of the renderer, which forgets everything.
   companion.window.webContents.on('did-finish-load', () => {
     showPose()
+    showMenuArea(true)
     companion.showPointer(input.cursor())
   })
   input.setCursorRate(cursorRate(state.mode))
@@ -121,6 +135,9 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     isSleeping: () => state.mode === 'sleep' || state.sleepRequested,
     setSleeping(sleeping) {
       feed({ type: sleeping ? 'sleep' : 'wake' })
+    },
+    setMenuOpen(open) {
+      if (open !== state.menuOpen) feed({ type: 'menu', open })
     },
     setSize(size) {
       if (size.width !== state.size.width || size.height !== state.size.height) {

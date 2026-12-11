@@ -5,6 +5,7 @@ import {
   companionSize,
   skinSizeLimits,
   type CompanionPose,
+  type MenuCloseCommand,
 } from '../shared/companion'
 import type { Rect, Size, Vec } from '../shared/geometry'
 import { companionBounds } from './placement'
@@ -19,6 +20,11 @@ export interface Companion {
   showPose(pose: CompanionPose): void
   // Tells the renderer where the cursor is, for the gaze and hit testing.
   showPointer(cursor: Vec): void
+  // True while the pointer is over Kopo or an icon of the arc menu.
+  isInteractive(): boolean
+  closeMenu(reason: MenuCloseCommand): void
+  // Where the arc menu may draw, in window coordinates.
+  showMenuArea(area: Rect): void
 }
 
 export interface CompanionOptions {
@@ -27,6 +33,8 @@ export interface CompanionOptions {
   onDragEnd(): void
   onPet(): void
   onSkinSize(size: Size): void
+  onMenuOpen(open: boolean): void
+  onWake(): void
 }
 
 // The companion window never takes focus, never shows in the taskbar and lets
@@ -101,6 +109,15 @@ export function createCompanion(options: CompanionOptions): Companion {
     if (!fromCompanion(event) || !interactive || dragging) return
     options.onPet()
   })
+  ipcMain.on(companionChannels.setMenuOpen, (event, open: unknown) => {
+    if (!fromCompanion(event) || typeof open !== 'boolean') return
+    options.onMenuOpen(open)
+  })
+  // Only from a pointer resting on Kopo.
+  ipcMain.on(companionChannels.wake, (event) => {
+    if (!fromCompanion(event) || !interactive || dragging) return
+    options.onWake()
+  })
   ipcMain.on(companionChannels.setSkinSize, (event, width: unknown, height: unknown) => {
     if (!fromCompanion(event) || !isSkinLength(width) || !isSkinLength(height)) return
     options.onSkinSize({ width, height })
@@ -119,6 +136,8 @@ export function createCompanion(options: CompanionOptions): Companion {
       companionChannels.dragEnd,
       companionChannels.pet,
       companionChannels.setSkinSize,
+      companionChannels.setMenuOpen,
+      companionChannels.wake,
     ]) {
       ipcMain.removeAllListeners(channel)
     }
@@ -159,6 +178,13 @@ export function createCompanion(options: CompanionOptions): Companion {
       if (!win.isDestroyed()) win.webContents.send(companionChannels.poseChanged, pose)
     },
     showPointer,
+    isInteractive: () => interactive,
+    closeMenu(reason) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.closeMenu, reason)
+    },
+    showMenuArea(area) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.menuArea, area)
+    },
   }
 }
 

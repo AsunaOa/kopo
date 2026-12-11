@@ -4,5 +4,14 @@
   "tray.hide": "Hide Kopo",
   "menu.sleep": "Sleep",
   "menu.wake": "Wake up",
-  "menu.quit": "Quit Kopo"
+  "menu.quit": "Quit Kopo",
+  "arc.next": "More",
+  "arc.dummy.timer": "Timer",
+  "arc.dummy.notes": "Notes",
+  "arc.dummy.clipboard": "Clipboard",
+  "arc.dummy.chat": "Chat",
+  "arc.dummy.hello": "Say hello",
+  "arc.dummy.music": "Music",
+  "arc.dummy.weather": "Weather",
+  "arc.dummy.favourites": "Favourites"
 }

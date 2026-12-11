@@ -1,7 +1,7 @@
 // Shared between the main process, the companion preload and the companion renderer.
 
 import type { Facing, Mode } from './behaviour'
-import type { Size } from './geometry'
+import type { Rect, Size } from './geometry'
 
 export const companionSize = { width: 360, height: 300 } as const
 
@@ -28,7 +28,14 @@ export const companionChannels = {
   setSkinSize: 'companion:set-skin-size',
   poseChanged: 'companion:pose-changed',
   pointerMoved: 'companion:pointer-moved',
+  setMenuOpen: 'companion:set-menu-open',
+  wake: 'companion:wake',
+  closeMenu: 'companion:close-menu',
+  menuArea: 'companion:menu-area',
 } as const
+
+// Why the main process asks the renderer to close the arc menu.
+export type MenuCloseCommand = 'escape' | 'outside'
 
 // What the preload exposes to the companion renderer as `window.kopoCompanion`.
 export interface CompanionBridge {
@@ -47,4 +54,12 @@ export interface CompanionBridge {
   // moves. Used for the gaze, and for hit testing when the window moved under
   // a still pointer (the renderer gets no mouse event in that case).
   onPointerMoved(handler: (x: number, y: number) => void): void
+  // The arc menu left `closed` (true) or got back to it (false).
+  setMenuOpen(open: boolean): void
+  // The pointer rested on a sleeping Kopo: wake it up.
+  wake(): void
+  onCloseMenu(handler: (reason: MenuCloseCommand) => void): void
+  // Where the arc menu may draw icons, in window coordinates: the work area
+  // clipped to the window. Sent when it changes.
+  onMenuArea(handler: (area: Rect) => void): void
 }
