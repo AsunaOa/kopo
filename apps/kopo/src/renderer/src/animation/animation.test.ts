@@ -1,0 +1,162 @@
+import { describe, expect, it } from 'vitest'
+import {
+  advanceAnimator,
+  createAnimator,
+  expressionFor,
+  frameOf,
+  setPointer,
+  setPose,
+  squashKick,
+  type AnimatorState,
+} from './animator'
+import { approach, gazeTarget } from './gaze'
+import { stepSpring } from './spring'
+
+function run(state: AnimatorState, seconds: number): AnimatorState {
+  let current = state
+  for (let i = 0; i < Math.round(seconds * 60); i++) current = advanceAnimator(current, 1 / 60)
+  return current
+}
+
+describe('stepSpring', () => {
+  const options = { stiffness: 260, damping: 11 }
+
+  it('settles on the target', () => {
+    let spring = { value: 1, velocity: 0 }
+    for (let i = 0; i < 300; i++) spring = stepSpring(spring, 0, 1 / 60, options)
+    expect(spring.value).toBeCloseTo(0, 3)
+    expect(spring.velocity).toBeCloseTo(0, 2)
+  })
+
+  it('overshoots a little, like jelly', () => {
+    let spring = { value: 1, velocity: 0 }
+    let lowest = 1
+    for (let i = 0; i < 120; i++) {
+      spring = stepSpring(spring, 0, 1 / 60, options)
+      lowest = Math.min(lowest, spring.value)
+    }
+    expect(lowest).toBeLessThan(-0.1)
+    expect(lowest).toBeGreaterThan(-0.6)
+  })
+
+  it('gives the same result at 30 and 144 frames per second', () => {
+    let slow = { value: 1, velocity: 0 }
+    let fast = { value: 1, velocity: 0 }
+    for (let i = 0; i < 15; i++) slow = stepSpring(slow, 0, 1 / 30, options)
+    for (let i = 0; i < 72; i++) fast = stepSpring(fast, 0, 1 / 144, options)
+    expect(slow.value).toBeCloseTo(fast.value, 2)
+  })
+
+  it('does not explode after a long pause or a bad dt', () => {
+    const spring = { value: 1, velocity: 0 }
+    expect(Math.abs(stepSpring(spring, 0, 30, options).value)).toBeLessThan(1.5)
+    expect(stepSpring(spring, 0, -1, options)).toEqual(spring)
+  })
+})
+
+describe('gazeTarget', () => {
+  it('looks at a nearby pointer', () => {
+    const gaze = gazeTarget('idle', 1, { x: 60, y: 0 })
+    expect(gaze.x).toBeCloseTo(0.5)
+    expect(gaze.y).toBe(0)
+    expect(gazeTarget('walk', 1, { x: 0, y: -240 })).toEqual({ x: 0, y: -1 })
+  })
+
+  it('looks lazily at a far pointer while idle', () => {
+    const gaze = gazeTarget('idle', 1, { x: -600, y: -800 })
+    expect(Math.hypot(gaze.x, gaze.y)).toBeCloseTo(0.5)
+    expect(gaze.x).toBeLessThan(0)
+  })
+
+  it('looks where it walks when the pointer is far', () => {
+    expect(gazeTarget('walk', -1, { x: 900, y: 0 })).toEqual({ x: -0.7, y: 0.1 })
+    expect(gazeTarget('walk', 1, undefined)).toEqual({ x: 0.7, y: 0.1 })
+  })
+
+  it('looks ahead when it does not know where the pointer is', () => {
+    expect(gazeTarget('idle', 1, undefined)).toEqual({ x: 0, y: 0 })
+  })
+
+  it('does not look around while asleep', () => {
+    expect(gazeTarget('sleep', 1, { x: 30, y: 0 })).toEqual({ x: 0, y: 0 })
+  })
+})
+
+describe('approach', () => {
+  it('moves part of the way, more with a longer step', () => {
+    const a = approach({ x: 0, y: 0 }, { x: 1, y: -1 }, 0.05, 9)
+    const b = approach({ x: 0, y: 0 }, { x: 1, y: -1 }, 0.2, 9)
+    expect(a.x).toBeGreaterThan(0)
+    expect(a.x).toBeLessThan(b.x)
+    expect(b.x).toBeLessThan(1)
+    expect(a.y).toBeCloseTo(-a.x)
+  })
+})
+
+describe('expressionFor', () => {
+  it('follows the mode', () => {
+    expect(expressionFor('idle', 5)).toBe('neutral')
+    expect(expressionFor('walk', 5)).toBe('neutral')
+    expect(expressionFor('sleep', 5)).toBe('sleepy')
+    expect(expressionFor('fall', 0)).toBe('surprised')
+  })
+
+  it('is surprised when picked up, then happy', () => {
+    expect(expressionFor('drag', 0.1)).toBe('surprised')
+    expect(expressionFor('drag', 1)).toBe('happy')
+  })
+})
+
+describe('animator', () => {
+  it('advances time and builds a frame', () => {
+    const state = run(setPose(createAnimator(), 'walk', -1), 1)
+    const frame = frameOf(state)
+    expect(frame.time).toBeCloseTo(1)
+    expect(frame.mode).toBe('walk')
+    expect(frame.facing).toBe(-1)
+    expect(frame.expression).toBe('neutral')
+    expect(frame.gaze.x).toBeLessThan(-0.5)
+  })
+
+  it('squashes on landing and settles back', () => {
+    const landed = setPose(setPose(createAnimator(), 'fall', 1), 'idle', 1)
+    expect(landed.squash.velocity).toBeGreaterThan(0)
+    const soon = run(landed, 0.08)
+    expect(frameOf(soon).squash).toBeGreaterThan(0.1)
+    expect(Math.abs(frameOf(run(landed, 3)).squash)).toBeLessThan(0.01)
+  })
+
+  it('stretches while falling', () => {
+    const falling = run(setPose(createAnimator(), 'fall', 1), 2)
+    expect(frameOf(falling).squash).toBeCloseTo(-0.12, 2)
+  })
+
+  it('keeps the squash within the documented range', () => {
+    let state = createAnimator()
+    state = { ...state, squash: { value: 0, velocity: 40 } }
+    for (let i = 0; i < 30; i++) {
+      state = advanceAnimator(state, 1 / 60)
+      const { squash } = frameOf(state)
+      expect(squash).toBeLessThanOrEqual(0.35)
+      expect(squash).toBeGreaterThanOrEqual(-0.3)
+    }
+  })
+
+  it('only kicks the spring when the mode really changes', () => {
+    const idle = createAnimator()
+    const turned = setPose(idle, 'idle', -1)
+    expect(turned.squash).toEqual(idle.squash)
+    expect(turned.facing).toBe(-1)
+    expect(squashKick('idle', 'walk')).toBe(0)
+    expect(squashKick('walk', 'drag')).toBeLessThan(0)
+    expect(squashKick('sleep', 'idle')).toBeLessThan(0)
+  })
+
+  it('turns its eyes toward the pointer smoothly', () => {
+    const watching = setPointer(createAnimator(), { x: 0, y: -200 })
+    const first = advanceAnimator(watching, 1 / 60)
+    expect(first.gaze.y).toBeLessThan(0)
+    expect(first.gaze.y).toBeGreaterThan(-0.5)
+    expect(run(watching, 2).gaze.y).toBeCloseTo(-1, 2)
+  })
+})
