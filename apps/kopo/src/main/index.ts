@@ -1,49 +1,38 @@
-import { app, BrowserWindow } from 'electron'
-import { join } from 'node:path'
+import { app, Menu, type Tray } from 'electron'
 import { createTranslator, resolveLocale, type Translate } from '../shared/i18n'
+import { createCompanion, type Companion } from './companion-window'
+import { createTray } from './tray'
 
-function createMainWindow(t: Translate): BrowserWindow {
-  const win = new BrowserWindow({
-    width: 480,
-    height: 320,
-    show: false,
-    title: t('app.name'),
-    autoHideMenuBar: true,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
+let companion: Companion | undefined
+// Kept here so the tray icon is not garbage collected.
+let tray: Tray | undefined
+
+function showCompanionMenu(t: Translate): void {
+  if (!companion) return
+  const current = companion
+  Menu.buildFromTemplate([
+    {
+      label: current.isSleeping() ? t('menu.wake') : t('menu.sleep'),
+      click: () => current.setSleeping(!current.isSleeping()),
     },
-  })
-
-  // Keep the translated title instead of the page title.
-  win.on('page-title-updated', (event) => event.preventDefault())
-  win.once('ready-to-show', () => win.show())
-
-  // The renderer never opens new windows or navigates away.
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-navigate', (event) => event.preventDefault())
-
-  const devUrl = process.env['ELECTRON_RENDERER_URL']
-  if (!app.isPackaged && devUrl) {
-    void win.loadURL(devUrl)
-  } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
-  }
-
-  return win
+    { type: 'separator' },
+    { label: t('menu.quit'), click: () => app.quit() },
+  ]).popup({ window: current.window })
 }
 
-void app.whenReady().then(() => {
-  const t = createTranslator(resolveLocale(app.getLocale()))
-  createMainWindow(t)
+if (!app.requestSingleInstanceLock()) {
+  app.quit()
+} else {
+  // Launching Kopo again brings the running one back instead of starting a second.
+  app.on('second-instance', () => companion?.show())
 
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createMainWindow(t)
+  void app.whenReady().then(() => {
+    const t = createTranslator(resolveLocale(app.getLocale()))
+    companion = createCompanion({ onContextMenu: () => showCompanionMenu(t) })
+    tray = createTray(companion, t, () => app.quit())
   })
-})
 
-app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
-})
+  // Remove the icon right away so Windows does not leave a ghost in the tray.
+  app.on('before-quit', () => tray?.destroy())
+  app.on('window-all-closed', () => app.quit())
+}

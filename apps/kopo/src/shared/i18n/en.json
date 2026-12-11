@@ -1,3 +1,8 @@
 {
-  "app.name": "Kopo"
+  "app.name": "Kopo",
+  "tray.show": "Show Kopo",
+  "tray.hide": "Hide Kopo",
+  "menu.sleep": "Sleep",
+  "menu.wake": "Wake up",
+  "menu.quit": "Quit Kopo"
 }
