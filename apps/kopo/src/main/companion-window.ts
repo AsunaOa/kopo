@@ -1,9 +1,13 @@
 import { app, BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron'
 import { join } from 'node:path'
-import type { Mode } from '../shared/behaviour'
-import { companionChannels, companionSize } from '../shared/companion'
-import type { Rect } from '../shared/geometry'
-import { companionBounds, isInsideRect } from './placement'
+import {
+  companionChannels,
+  companionSize,
+  skinSizeLimits,
+  type CompanionPose,
+} from '../shared/companion'
+import type { Rect, Size, Vec } from '../shared/geometry'
+import { companionBounds } from './placement'
 
 export interface Companion {
   readonly window: BrowserWindow
@@ -12,13 +16,16 @@ export interface Companion {
   hide(): void
   // Moves the window. Always `setBounds`, never `setPosition` (DPI bug on Windows).
   setBounds(bounds: Rect): void
-  showMode(mode: Mode): void
+  showPose(pose: CompanionPose): void
+  // Tells the renderer where the cursor is, for the gaze and hit testing.
+  showPointer(cursor: Vec): void
 }
 
 export interface CompanionOptions {
   onContextMenu(): void
   onDragStart(): void
   onDragEnd(): void
+  onSkinSize(size: Size): void
 }
 
 // The companion window never takes focus, never shows in the taskbar and lets
@@ -50,6 +57,7 @@ export function createCompanion(options: CompanionOptions): Companion {
 
   let interactive = false
   let dragging = false
+  let bounds = win.getBounds()
 
   win.setAlwaysOnTop(true, 'screen-saver')
   setInteractive(false)
@@ -88,12 +96,23 @@ export function createCompanion(options: CompanionOptions): Companion {
     options.onDragEnd()
   })
 
+  ipcMain.on(companionChannels.setSkinSize, (event, width: unknown, height: unknown) => {
+    if (!fromCompanion(event) || !isSkinLength(width) || !isSkinLength(height)) return
+    options.onSkinSize({ width, height })
+  })
+
+  function showPointer(cursor: Vec): void {
+    if (win.isDestroyed()) return
+    win.webContents.send(companionChannels.pointerMoved, cursor.x - bounds.x, cursor.y - bounds.y)
+  }
+
   win.on('closed', () => {
     for (const channel of [
       companionChannels.setInteractive,
       companionChannels.showContextMenu,
       companionChannels.dragStart,
       companionChannels.dragEnd,
+      companionChannels.setSkinSize,
     ]) {
       ipcMain.removeAllListeners(channel)
     }
@@ -121,23 +140,27 @@ export function createCompanion(options: CompanionOptions): Companion {
       setInteractive(false)
       win.hide()
     },
-    setBounds(bounds) {
+    setBounds(next) {
       if (win.isDestroyed()) return
-      win.setBounds(bounds)
+      win.setBounds(next)
+      bounds = next
       // The renderer gets no mouse event when the window moves under a still
       // pointer, so tell it where the pointer is now. Without this, Kopo could
       // walk away and leave a patch of window that blocks clicks.
-      const cursor = screen.getCursorScreenPoint()
-      if (interactive || isInsideRect(bounds, cursor)) {
-        win.webContents.send(
-          companionChannels.pointerMoved,
-          cursor.x - bounds.x,
-          cursor.y - bounds.y,
-        )
-      }
+      showPointer(screen.getCursorScreenPoint())
     },
-    showMode(mode) {
-      if (!win.isDestroyed()) win.webContents.send(companionChannels.modeChanged, mode)
+    showPose(pose) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.poseChanged, pose)
     },
+    showPointer,
   }
+}
+
+function isSkinLength(value: unknown): value is number {
+  return (
+    typeof value === 'number' &&
+    Number.isFinite(value) &&
+    value >= skinSizeLimits.min &&
+    value <= skinSizeLimits.max
+  )
 }

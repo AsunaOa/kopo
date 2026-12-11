@@ -1,0 +1,127 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    />
+    <title>Kopo skin preview</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        font-family: system-ui, sans-serif;
+        --page: #eef1f0;
+        --card: #ffffff;
+        --text: #24302e;
+        --muted: #6a7775;
+        --line: #d9dfdd;
+      }
+      body.dark {
+        --page: #1b2120;
+        --card: #262e2d;
+        --text: #e6eeec;
+        --muted: #93a19e;
+        --line: #36403e;
+      }
+      body {
+        margin: 0;
+        padding: 24px 32px 48px;
+        background: var(--page);
+        color: var(--text);
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        gap: 16px;
+        margin-bottom: 8px;
+      }
+      h1 {
+        font-size: 20px;
+        margin: 0;
+      }
+      h2 {
+        font-size: 13px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+        margin: 28px 0 10px;
+      }
+      p {
+        color: var(--muted);
+        margin: 0;
+        font-size: 14px;
+      }
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      figure {
+        margin: 0;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 8px 8px 10px;
+        text-align: center;
+      }
+      figcaption {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #live,
+      #close-up {
+        border-radius: 12px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        display: block;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 10px 0;
+      }
+      button {
+        font: inherit;
+        font-size: 13px;
+        padding: 6px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: var(--text);
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        border-color: #4fae95;
+        box-shadow: inset 0 0 0 1px #4fae95;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Kopo skin preview</h1>
+      <button id="theme" type="button">Dark background</button>
+    </header>
+    <p>Development page: every mode and expression of the default skin, animated.</p>
+
+    <h2>Live</h2>
+    <p>
+      Move the pointer over the box: Kopo looks at it. Pick a mode, or drop Kopo to see it land.
+    </p>
+    <div class="controls" id="modes"></div>
+    <canvas id="live"></canvas>
+
+    <h2>Modes</h2>
+    <div class="row" id="mode-row"></div>
+
+    <h2>Expressions</h2>
+    <div class="row" id="expression-row"></div>
+
+    <h2>Close up</h2>
+    <canvas id="close-up"></canvas>
+
+    <script type="module" src="./src/preview.ts"></script>
+  </body>
+</html>

@@ -1,7 +1,6 @@
 // Bridge between the main process and the companion renderer.
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Mode } from '../shared/behaviour'
-import { companionChannels, type CompanionBridge } from '../shared/companion'
+import { companionChannels, type CompanionBridge, type CompanionPose } from '../shared/companion'
 
 const bridge: CompanionBridge = {
   setInteractive(interactive) {
@@ -16,9 +15,12 @@ const bridge: CompanionBridge = {
   dragEnd() {
     ipcRenderer.send(companionChannels.dragEnd)
   },
-  onModeChanged(handler) {
-    ipcRenderer.on(companionChannels.modeChanged, (_event, mode: unknown) => {
-      if (typeof mode === 'string') handler(mode as Mode)
+  setSkinSize(size) {
+    ipcRenderer.send(companionChannels.setSkinSize, size.width, size.height)
+  },
+  onPoseChanged(handler) {
+    ipcRenderer.on(companionChannels.poseChanged, (_event, pose: unknown) => {
+      if (isPose(pose)) handler(pose)
     })
   },
   onPointerMoved(handler) {
@@ -26,6 +28,12 @@ const bridge: CompanionBridge = {
       if (typeof x === 'number' && typeof y === 'number') handler(x, y)
     })
   },
+}
+
+function isPose(value: unknown): value is CompanionPose {
+  if (typeof value !== 'object' || value === null) return false
+  const { mode, facing } = value as Record<string, unknown>
+  return typeof mode === 'string' && (facing === 1 || facing === -1)
 }
 
 contextBridge.exposeInMainWorld('kopoCompanion', bridge)

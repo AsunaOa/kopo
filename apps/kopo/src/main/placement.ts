@@ -33,12 +33,3 @@ export function feetOfWindow(bounds: Rect): Vec {
 export function sameRect(a: Rect, b: Rect): boolean {
   return a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
 }
-
-export function isInsideRect(rect: Rect, point: Vec): boolean {
-  return (
-    point.x >= rect.x &&
-    point.x < rect.x + rect.width &&
-    point.y >= rect.y &&
-    point.y < rect.y + rect.height
-  )
-}

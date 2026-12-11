@@ -1,25 +1,29 @@
 // Shared between the main process, the companion preload and the companion renderer.
 
-import type { Mode } from './behaviour'
+import type { Facing, Mode } from './behaviour'
+import type { Size } from './geometry'
 
 export const companionSize = { width: 360, height: 300 } as const
 
-// Placeholder body: a circle anchored at the bottom centre of the window.
-export const kopoBody = { radius: 36, bottomMargin: 8 } as const
+// Kopo's box until the renderer reports the size of the skin it draws (this
+// is the default skin's size). Kopo's feet are the bottom centre of the window.
+export const kopoSize = { width: 84, height: 96 } as const
 
-// Kopo's box for the behaviour engine. Its feet are the bottom centre of the
-// window, so the margin under the body is part of it.
-export const kopoSize = {
-  width: kopoBody.radius * 2,
-  height: kopoBody.radius * 2 + kopoBody.bottomMargin,
-} as const
+// Accepted range for a skin size reported by the renderer.
+export const skinSizeLimits = { min: 16, max: 240 } as const
+
+export interface CompanionPose {
+  mode: Mode
+  facing: Facing
+}
 
 export const companionChannels = {
   setInteractive: 'companion:set-interactive',
   showContextMenu: 'companion:show-context-menu',
   dragStart: 'companion:drag-start',
   dragEnd: 'companion:drag-end',
-  modeChanged: 'companion:mode-changed',
+  setSkinSize: 'companion:set-skin-size',
+  poseChanged: 'companion:pose-changed',
   pointerMoved: 'companion:pointer-moved',
 } as const
 
@@ -31,8 +35,11 @@ export interface CompanionBridge {
   // The pointer was pressed on Kopo and moved far enough to count as a drag.
   dragStart(): void
   dragEnd(): void
-  onModeChanged(handler: (mode: Mode) => void): void
-  // Pointer position in window coordinates, sent when the window moved under it
-  // (the renderer gets no mouse event in that case).
+  // Size of the skin being drawn, so walking and collisions match what is on screen.
+  setSkinSize(size: Size): void
+  onPoseChanged(handler: (pose: CompanionPose) => void): void
+  // Pointer position in window coordinates, sent when the cursor or the window
+  // moves. Used for the gaze, and for hit testing when the window moved under
+  // a still pointer (the renderer gets no mouse event in that case).
   onPointerMoved(handler: (x: number, y: number) => void): void
 }

@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  companionBounds,
-  feetOfWindow,
-  isInsideRect,
-  sameRect,
-  windowBoundsForFeet,
-} from './placement'
+import { companionBounds, feetOfWindow, sameRect, windowBoundsForFeet } from './placement'
 
 const size = { width: 360, height: 300 }
 
@@ -60,15 +54,5 @@ describe('sameRect', () => {
     const rect = { x: 1, y: 2, width: 3, height: 4 }
     expect(sameRect(rect, { ...rect })).toBe(true)
     expect(sameRect(rect, { ...rect, height: 5 })).toBe(false)
-  })
-})
-
-describe('isInsideRect', () => {
-  it('includes the top left edge and excludes the bottom right one', () => {
-    const rect = { x: 0, y: 0, width: 10, height: 10 }
-    expect(isInsideRect(rect, { x: 0, y: 0 })).toBe(true)
-    expect(isInsideRect(rect, { x: 9.5, y: 9.5 })).toBe(true)
-    expect(isInsideRect(rect, { x: 10, y: 5 })).toBe(false)
-    expect(isInsideRect(rect, { x: 5, y: -1 })).toBe(false)
   })
 })

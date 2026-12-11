@@ -1,48 +1,75 @@
-// Companion renderer: draws Kopo, reports when the pointer is over it so the
-// main process can stop letting clicks through, and tells it when a drag
-// starts and ends. The main process moves the window during the drag.
+// Companion renderer: animates and draws Kopo with the current skin, reports
+// when the pointer is over it so the main process can stop letting clicks
+// through, and tells it when a drag starts and ends. The main process moves
+// the window; this side only draws.
+import type { KopoMode, Skin } from '@kopo/plugin-api'
 import type { Mode } from '../../shared/behaviour'
-import { kopoBody } from '../../shared/companion'
 import { isDrag } from '../../shared/drag'
 import type { Vec } from '../../shared/geometry'
 import { hitTest, type HitRegion } from '../../shared/hit-test'
-import { drawPlaceholder } from './placeholder'
+import {
+  advanceAnimator,
+  createAnimator,
+  frameOf,
+  setPointer,
+  setPose,
+  type AnimatorState,
+} from './animation/animator'
+import { createDefaultSkin } from './skins/default'
+import { createStage } from './stage'
 
 const bridge = window.kopoCompanion
-const canvas = document.createElement('canvas')
-const ctx = canvas.getContext('2d')
-document.body.append(canvas)
+const stage = createStage()
+document.body.append(stage.canvas)
 
-let mode: Mode = 'idle'
+const skin: Skin = createDefaultSkin()
+bridge.setSkinSize(skin.size)
+
+let animator: AnimatorState = createAnimator()
 let interactive = false
-let regions: HitRegion[] = []
 // Screen position where the left button went down on Kopo, until it is released.
 let pressedAt: Vec | undefined
 let dragging = false
 
-function kopoCentre(): Vec {
-  return {
-    x: window.innerWidth / 2,
-    y: window.innerHeight - kopoBody.radius - kopoBody.bottomMargin,
-  }
+// Every engine mode must be one the public skin interface knows about.
+function toSkinMode(mode: Mode): KopoMode {
+  return mode
 }
 
-function render(): void {
-  if (!ctx) return
-  const ratio = window.devicePixelRatio
-  const width = window.innerWidth
-  const height = window.innerHeight
-  canvas.width = Math.round(width * ratio)
-  canvas.height = Math.round(height * ratio)
-  canvas.style.width = `${width}px`
-  canvas.style.height = `${height}px`
+// Kopo's feet are the bottom centre of the window.
+function feet(): Vec {
+  return { x: window.innerWidth / 2, y: window.innerHeight }
+}
 
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-  ctx.clearRect(0, 0, width, height)
+function regions(): HitRegion[] {
+  const { width, height } = skin.size
+  const radius = Math.min(width, height) / 2
+  return [{ kind: 'circle', x: feet().x, y: feet().y - height / 2, radius }]
+}
 
-  const centre = kopoCentre()
-  drawPlaceholder(ctx, { ...centre, radius: kopoBody.radius, sleeping: mode === 'sleep' })
-  regions = [{ kind: 'circle', ...centre, radius: kopoBody.radius }]
+// Where the eyes roughly are, to aim the gaze from.
+function eyes(): Vec {
+  return { x: feet().x, y: feet().y - skin.size.height * 0.45 }
+}
+
+function resize(): void {
+  stage.resize(window.innerWidth, window.innerHeight)
+}
+
+let last = performance.now()
+let lastDrawn = 0
+
+function animate(now: number): void {
+  const dt = (now - last) / 1000
+  last = now
+  animator = advanceAnimator(animator, dt)
+  // Asleep, Kopo barely moves: about 20 frames per second is plenty.
+  if (animator.mode !== 'sleep' || now - lastDrawn > 50) {
+    lastDrawn = now
+    stage.clear()
+    stage.draw(skin, frameOf(animator), feet().x, feet().y)
+  }
+  requestAnimationFrame(animate)
 }
 
 function setInteractive(value: boolean): void {
@@ -55,12 +82,18 @@ function setInteractive(value: boolean): void {
 // release is not lost to the app below.
 function updateInteractive(x: number, y: number): void {
   if (pressedAt) return
-  setInteractive(hitTest(regions, x, y))
+  setInteractive(hitTest(regions(), x, y))
+}
+
+function updatePointer(x: number, y: number): void {
+  const from = eyes()
+  animator = setPointer(animator, { x: x - from.x, y: y - from.y })
 }
 
 function release(event: PointerEvent): void {
   if (!pressedAt) return
   pressedAt = undefined
+  const { canvas } = stage
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
   if (dragging) {
     dragging = false
@@ -69,11 +102,11 @@ function release(event: PointerEvent): void {
   updateInteractive(event.clientX, event.clientY)
 }
 
-canvas.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || !hitTest(regions, event.clientX, event.clientY)) return
+stage.canvas.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !hitTest(regions(), event.clientX, event.clientY)) return
   pressedAt = { x: event.screenX, y: event.screenY }
   // Keeps pointer events coming even if the pointer outruns the window.
-  canvas.setPointerCapture(event.pointerId)
+  stage.canvas.setPointerCapture(event.pointerId)
 })
 
 window.addEventListener('pointermove', (event) => {
@@ -81,26 +114,30 @@ window.addEventListener('pointermove', (event) => {
     dragging = true
     bridge.dragStart()
   }
+  updatePointer(event.clientX, event.clientY)
   updateInteractive(event.clientX, event.clientY)
 })
 
-canvas.addEventListener('pointerup', release)
-canvas.addEventListener('pointercancel', release)
-canvas.addEventListener('lostpointercapture', release)
+stage.canvas.addEventListener('pointerup', release)
+stage.canvas.addEventListener('pointercancel', release)
+stage.canvas.addEventListener('lostpointercapture', release)
 
 document.addEventListener('mouseleave', () => {
   if (!pressedAt) setInteractive(false)
 })
 window.addEventListener('contextmenu', (event) => {
   event.preventDefault()
-  if (!dragging && hitTest(regions, event.clientX, event.clientY)) bridge.showContextMenu()
+  if (!dragging && hitTest(regions(), event.clientX, event.clientY)) bridge.showContextMenu()
 })
-window.addEventListener('resize', render)
+window.addEventListener('resize', resize)
 
-bridge.onModeChanged((next) => {
-  mode = next
-  render()
+bridge.onPoseChanged(({ mode, facing }) => {
+  animator = setPose(animator, toSkinMode(mode), facing)
 })
-bridge.onPointerMoved(updateInteractive)
+bridge.onPointerMoved((x, y) => {
+  updatePointer(x, y)
+  updateInteractive(x, y)
+})
 
-render()
+resize()
+requestAnimationFrame(animate)

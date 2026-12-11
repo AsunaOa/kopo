@@ -5,7 +5,7 @@
 import { screen } from 'electron'
 import { createBehaviourState, step, type BehaviourEvent } from '../shared/behaviour'
 import { companionSize, kopoSize } from '../shared/companion'
-import type { Rect, Vec } from '../shared/geometry'
+import type { Rect, Size, Vec } from '../shared/geometry'
 import type { Companion } from './companion-window'
 import type { CoreBus } from './core-events'
 import type { InputService } from './input'
@@ -16,6 +16,8 @@ export interface KopoDriver {
   // Asleep, or asked to sleep and about to (while held or falling).
   isSleeping(): boolean
   setSleeping(sleeping: boolean): void
+  // Size of the skin the renderer draws.
+  setSize(size: Size): void
   stop(): void
 }
 
@@ -42,6 +44,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     if (stopped) return
     const now = performance.now()
     const previous = state.mode
+    const previousFacing = state.facing
     state = step(state, event, (now - lastStep) / 1000)
     lastStep = now
 
@@ -50,12 +53,16 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
       bounds = next
       companion.setBounds(next)
     }
+    if (state.mode !== previous || state.facing !== previousFacing) showPose()
     if (state.mode !== previous) {
-      companion.showMode(state.mode)
       input.setCursorRate(cursorRate(state.mode))
       bus.emit('kopo.modeChanged', { mode: state.mode, previous, at: Date.now() })
       schedule()
     }
+  }
+
+  function showPose(): void {
+    companion.showPose({ mode: state.mode, facing: state.facing })
   }
 
   // The work area of the display under Kopo's body. Picked from the body
@@ -81,6 +88,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     bus.on('cursor.moved', ({ x, y }) => {
       if (state.mode === 'drag') feed({ type: 'drag.move', pointer: { x, y } })
       else feed({ type: 'activity', source: 'cursor' })
+      companion.showPointer({ x, y })
     }),
     bus.on('key.pressed', () => feed({ type: 'activity', source: 'key' })),
     bus.on('kopo.dragStarted', () => {
@@ -93,8 +101,11 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     }),
   ]
 
-  companion.showMode(state.mode)
-  companion.window.webContents.on('did-finish-load', () => companion.showMode(state.mode))
+  // Also after a reload of the renderer, which forgets everything.
+  companion.window.webContents.on('did-finish-load', () => {
+    showPose()
+    companion.showPointer(input.cursor())
+  })
   input.setCursorRate(cursorRate(state.mode))
   schedule()
 
@@ -102,6 +113,11 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     isSleeping: () => state.mode === 'sleep' || state.sleepRequested,
     setSleeping(sleeping) {
       feed({ type: sleeping ? 'sleep' : 'wake' })
+    },
+    setSize(size) {
+      if (size.width !== state.size.width || size.height !== state.size.height) {
+        feed({ type: 'size.changed', size })
+      }
     },
     stop() {
       stopped = true
