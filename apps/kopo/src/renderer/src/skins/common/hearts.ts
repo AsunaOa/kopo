@@ -1,17 +1,11 @@
-// Small hearts that float up while Kopo is petted. (0, 0) is just above the
-// top of the body.
-
-import type { DefaultSkinConfig } from './config'
+// Small hearts that float up while Kopo is petted, for any skin. (0, 0) is
+// just above the top of the body.
 
 const cycle = 1.4
 const count = 3
 
-export function drawHearts(
-  ctx: CanvasRenderingContext2D,
-  config: DefaultSkinConfig,
-  time: number,
-): void {
-  ctx.fillStyle = config.colors.heart
+export function drawHearts(ctx: CanvasRenderingContext2D, color: string, time: number): void {
+  ctx.fillStyle = color
   for (let i = 0; i < count; i++) {
     const t = (time / cycle + i / count) % 1
     const side = i % 2 === 0 ? -1 : 1

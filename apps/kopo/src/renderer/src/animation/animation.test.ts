@@ -7,6 +7,7 @@ import {
   frameOf,
   setPointer,
   setPose,
+  setScreenPosition,
   squashKick,
   type AnimatorState,
 } from './animator'
@@ -177,6 +178,31 @@ describe('animator', () => {
     const bounced = run(bounce(typing), 0.06)
     expect(frameOf(bounced).squash).toBeGreaterThan(frameOf(typing).squash + 0.05)
     expect(Math.abs(frameOf(run(bounced, 2)).squash)).toBeLessThan(0.01)
+  })
+
+  it('measures its motion on screen from the window position', () => {
+    let state = setScreenPosition(createAnimator(), { x: 0, y: 0 })
+    state = advanceAnimator(state, 1 / 60)
+    // Moving right at 300 px/s.
+    for (let i = 1; i <= 60; i++) {
+      state = advanceAnimator(setScreenPosition(state, { x: i * 5, y: 0 }), 1 / 60)
+    }
+    expect(frameOf(state).motion.x).toBeCloseTo(300, -1)
+    expect(frameOf(state).motion.y).toBeCloseTo(0)
+    // Then stops.
+    for (let i = 0; i < 60; i++)
+      state = advanceAnimator(setScreenPosition(state, { x: 300, y: 0 }), 1 / 60)
+    expect(Math.abs(frameOf(state).motion.x)).toBeLessThan(5)
+  })
+
+  it('ignores jumps to another place', () => {
+    let state = advanceAnimator(setScreenPosition(createAnimator(), { x: 0, y: 0 }), 1 / 60)
+    state = advanceAnimator(setScreenPosition(state, { x: 1920, y: 0 }), 1 / 60)
+    expect(frameOf(state).motion).toEqual({ x: 0, y: 0 })
+  })
+
+  it('has no motion when it does not know where it is', () => {
+    expect(frameOf(run(createAnimator(), 1)).motion).toEqual({ x: 0, y: 0 })
   })
 
   it('turns its eyes toward the pointer smoothly', () => {

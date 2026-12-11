@@ -21,6 +21,11 @@ export interface SkinFrame {
   // Spring-driven squash and stretch, roughly -0.3 (tall and thin) to 0.3
   // (short and wide). 0 is the rest shape.
   squash: number
+  // Kopo's velocity on screen in CSS pixels per second, smoothed. y grows
+  // downwards. The drawing itself does not move when Kopo does (the window
+  // does), so a skin with inertia (hair, liquid, cloth) reads it from here;
+  // how it changes from one frame to the next is the acceleration.
+  motion: { x: number; y: number }
   // Seconds since the skin started drawing. Use it for breathing, blinking,
   // walking steps and anything else that loops.
   time: number
@@ -34,5 +39,7 @@ export interface Skin {
   // Called every animation frame. The context is translated so that (0, 0) is
   // the bottom centre of Kopo's box (where its feet touch the floor), y grows
   // downwards, and it is already cleared and scaled for the screen density.
+  // A skin may keep state between calls (a simulation, say): each Kopo on
+  // screen gets its own skin object.
   draw(ctx: CanvasRenderingContext2D, frame: SkinFrame): void
 }

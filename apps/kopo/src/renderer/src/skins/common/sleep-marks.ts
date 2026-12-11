@@ -1,17 +1,11 @@
-// Little "z" marks that float up while Kopo sleeps. Drawn as lines, so no font
-// is needed. (0, 0) is where they start, near the top of the body.
-
-import type { DefaultSkinConfig } from './config'
+// Little "z" marks that float up while Kopo sleeps, for any skin. Drawn as
+// lines, so no font is needed. (0, 0) is where they start, near the top of the body.
 
 const cycle = 2.7
 const count = 3
 
-export function drawSleepMarks(
-  ctx: CanvasRenderingContext2D,
-  config: DefaultSkinConfig,
-  time: number,
-): void {
-  ctx.strokeStyle = config.colors.sleepMark
+export function drawSleepMarks(ctx: CanvasRenderingContext2D, color: string, time: number): void {
+  ctx.strokeStyle = color
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   for (let i = 0; i < count; i++) {

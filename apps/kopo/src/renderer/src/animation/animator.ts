@@ -1,5 +1,6 @@
-// Turns what the core says (mode, facing, pointer) into a SkinFrame over time:
-// a jelly spring for squash and stretch, a smoothed gaze, and an expression.
+// Turns what the core says (mode, facing, pointer) and where the window is
+// into a SkinFrame over time: a jelly spring for squash and stretch, a
+// smoothed gaze, an expression and Kopo's motion on screen.
 // Pure, so it can be tested without a canvas.
 
 import type { KopoExpression, KopoMode, SkinFrame } from '@kopo/plugin-api'
@@ -17,11 +18,21 @@ export interface AnimatorState {
   pointer: Vec | undefined
   gaze: Vec
   squash: Spring
+  // Where Kopo is on screen now, and where it was at the previous frame.
+  screen: Vec | undefined
+  lastScreen: Vec | undefined
+  // Smoothed velocity on screen, px/s.
+  motion: Vec
 }
 
 // Underdamped on purpose: Kopo wobbles a little after a landing.
 const jelly = { stiffness: 260, damping: 11 }
 const gazeRate = 9
+// The window moves in steps (30 to 60 times per second), not every frame, so
+// the raw velocity is jumpy. This evens it out.
+const motionRate = 18
+// Faster than this is a jump to another place (a display change), not motion.
+const fastestMotion = 4000
 
 export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): AnimatorState {
   return {
@@ -32,6 +43,9 @@ export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): Ani
     pointer: undefined,
     gaze: { x: 0, y: 0 },
     squash: { value: 0, velocity: 0 },
+    screen: undefined,
+    lastScreen: undefined,
+    motion: { x: 0, y: 0 },
   }
 }
 
@@ -52,6 +66,11 @@ export function bounce(state: AnimatorState): AnimatorState {
   return { ...state, squash: { ...state.squash, velocity: state.squash.velocity + 1.6 } }
 }
 
+// Where Kopo is on screen, in CSS pixels. Called once per frame before advancing.
+export function setScreenPosition(state: AnimatorState, screen: Vec): AnimatorState {
+  return { ...state, screen }
+}
+
 export function setPointer(state: AnimatorState, pointer: Vec | undefined): AnimatorState {
   return { ...state, pointer }
 }
@@ -64,7 +83,17 @@ export function advanceAnimator(state: AnimatorState, dt: number): AnimatorState
     modeTime: state.modeTime + step,
     gaze: approach(state.gaze, gazeTarget(state.mode, state.facing, state.pointer), step, gazeRate),
     squash: stepSpring(state.squash, squashTarget(state.mode), step, jelly),
+    lastScreen: state.screen,
+    motion: approach(state.motion, rawMotion(state, step), step, motionRate),
   }
+}
+
+function rawMotion(state: AnimatorState, dt: number): Vec {
+  const { screen, lastScreen } = state
+  if (!screen || !lastScreen || dt <= 0) return { x: 0, y: 0 }
+  const velocity = { x: (screen.x - lastScreen.x) / dt, y: (screen.y - lastScreen.y) / dt }
+  if (Math.hypot(velocity.x, velocity.y) > fastestMotion) return { x: 0, y: 0 }
+  return velocity
 }
 
 export function frameOf(state: AnimatorState): SkinFrame {
@@ -74,6 +103,7 @@ export function frameOf(state: AnimatorState): SkinFrame {
     gaze: state.gaze,
     expression: expressionFor(state.mode, state.modeTime),
     squash: Math.min(0.35, Math.max(-0.3, state.squash.value)),
+    motion: state.motion,
     time: state.time,
   }
 }

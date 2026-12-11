@@ -77,6 +77,13 @@
         background: var(--card);
         display: block;
       }
+      header .controls {
+        margin: 0;
+      }
+      #live {
+        cursor: grab;
+        touch-action: none;
+      }
       .controls {
         display: flex;
         flex-wrap: wrap;
@@ -102,13 +109,15 @@
   <body>
     <header>
       <h1>Kopo skin preview</h1>
+      <div class="controls" id="skins"></div>
       <button id="theme" type="button">Dark background</button>
     </header>
-    <p>Development page: every mode and expression of the default skin, animated.</p>
+    <p>Development page: every mode and expression of a skin, animated.</p>
 
     <h2>Live</h2>
     <p>
-      Move the pointer over the box: Kopo looks at it. Pick a mode, or drop Kopo to see it land.
+      Move the pointer over the box: Kopo looks at it. Grab Kopo and throw it around, pick a mode,
+      or drop it from above.
     </p>
     <div class="controls" id="modes"></div>
     <canvas id="live"></canvas>

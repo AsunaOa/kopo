@@ -9,6 +9,7 @@ const base: SkinFrame = {
   gaze: { x: 0, y: 0 },
   expression: 'neutral',
   squash: 0,
+  motion: { x: 0, y: 0 },
   time: 0,
 }
 

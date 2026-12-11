@@ -14,16 +14,17 @@ import {
   frameOf,
   setPointer,
   setPose,
+  setScreenPosition,
   type AnimatorState,
 } from './animation/animator'
-import { createDefaultSkin } from './skins/default'
+import { builtInSkins, companionSkin } from './skins'
 import { createStage } from './stage'
 
 const bridge = window.kopoCompanion
 const stage = createStage()
 document.body.append(stage.canvas)
 
-const skin: Skin = createDefaultSkin()
+const skin: Skin = builtInSkins[companionSkin]()
 bridge.setSkinSize(skin.size)
 
 let animator: AnimatorState = createAnimator()
@@ -64,6 +65,8 @@ let lastDrawn = 0
 function animate(now: number): void {
   const dt = (now - last) / 1000
   last = now
+  // The window moves with Kopo, so its position tells how Kopo moves on screen.
+  animator = setScreenPosition(animator, { x: window.screenX, y: window.screenY })
   animator = advanceAnimator(animator, dt)
   // Asleep, Kopo barely moves: about 20 frames per second is plenty.
   if (animator.mode !== 'sleep' || now - lastDrawn > 50) {
