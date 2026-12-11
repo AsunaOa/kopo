@@ -3,7 +3,17 @@
 // permissions first. A call that needs a permission the plugin does not hold,
 // or that the user revoked, rejects with an error that says so.
 
-import type { KopoExpression } from './skin'
+import type { KopoExpression } from './kopo'
+
+// Why a call failed. The rejected error's message starts with the code in
+// brackets, such as "[permission] ...", because only the message survives the
+// trip from the core into the plugin's page.
+//   permission   the plugin does not hold the permission the call needs
+//   invalid      an argument is wrong
+//   unknown      no such function
+//   unavailable  the function is not available in this version of Kopo
+//   failed       the core tried and something went wrong
+export type KopoErrorCode = 'permission' | 'invalid' | 'unknown' | 'unavailable' | 'failed'
 
 // Any value that survives JSON.stringify and JSON.parse unchanged.
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }

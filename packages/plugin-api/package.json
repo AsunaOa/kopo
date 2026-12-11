@@ -11,6 +11,9 @@
       "types": "./src/index.ts",
       "default": "./src/index.ts"
     },
+    "./api": {
+      "types": "./src/api.ts"
+    },
     "./manifest": {
       "types": "./src/manifest/index.ts",
       "default": "./src/manifest/index.ts"
