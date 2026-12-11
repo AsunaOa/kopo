@@ -43,7 +43,7 @@ if (!app.requestSingleInstanceLock()) {
       onDragEnd: () => bus.emit('kopo.dragEnded', { at: Date.now() }),
       onPet: () => bus.emit('kopo.petted', { at: Date.now() }),
       onSkinSize: (size) => driver?.setSize(size),
-      onMenuOpen: (open) => arcMenu?.setOpen(open),
+      onMenuOpen: (open, keys) => arcMenu?.setOpen(open, keys),
       onWake: () => driver?.setSleeping(false),
     })
     input = createInputService(bus, 30)

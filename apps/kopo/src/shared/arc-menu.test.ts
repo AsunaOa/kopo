@@ -199,6 +199,55 @@ describe('closing on events', () => {
   })
 })
 
+describe('opening from the keyboard', () => {
+  const open: MenuEvent = { type: 'open' }
+
+  it('opens right away, without the pointer', () => {
+    const state = stepMenu(createMenuState(), open, 0)
+    expect(state.phase).toBe('opening')
+    expect(state.openedBy).toBe('keyboard')
+  })
+
+  it('stays open with the pointer away, even in auto mode', () => {
+    let state = stepMenu(createMenuState(), pointer('away', { x: 100, y: 100 }), 0)
+    state = stepMenu(state, open, frame)
+    state = wait(state, 5)
+    expect(state.phase).toBe('open')
+  })
+
+  it('closes on Escape, the shortcut, a click elsewhere or an action', () => {
+    for (const reason of ['escape', 'shortcut', 'outside', 'activated'] as const) {
+      const shown = wait(stepMenu(createMenuState(), open, 0), 1)
+      expect(stepMenu(shown, { type: 'close', reason }, frame).phase).toBe('closing')
+    }
+  })
+
+  it('opens again while still closing', () => {
+    let state = stepMenu(opened(), { type: 'close', reason: 'escape' }, frame)
+    state = stepMenu(state, open, frame)
+    expect(state.phase).toBe('opening')
+  })
+
+  it('does nothing when already shown', () => {
+    const shown = opened()
+    const state = stepMenu(shown, open, 0)
+    expect(state.phase).toBe('open')
+    expect(state.openedBy).toBe('pointer')
+  })
+
+  it('goes back to auto closing when next opened with the pointer', () => {
+    let state = wait(stepMenu(createMenuState(), open, 0), 1)
+    state = stepMenu(state, { type: 'close', reason: 'escape' }, frame)
+    state = wait(state, 0.5)
+    state = stepMenu(state, pointer('kopo'), frame)
+    state = wait(state, 0.5)
+    expect(state.openedBy).toBe('pointer')
+    state = stepMenu(state, pointer('away', { x: 900, y: 500 }), frame)
+    state = wait(state, 0.45)
+    expect(state.phase).toBe('closing')
+  })
+})
+
 describe('time', () => {
   it('ignores negative and broken time steps', () => {
     const state = stepMenu(createMenuState(), pointer('kopo'), 0)

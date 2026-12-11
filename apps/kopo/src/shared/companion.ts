@@ -32,10 +32,16 @@ export const companionChannels = {
   wake: 'companion:wake',
   closeMenu: 'companion:close-menu',
   menuArea: 'companion:menu-area',
+  menuKey: 'companion:menu-key',
 } as const
 
 // Why the main process asks the renderer to close the arc menu.
 export type MenuCloseCommand = 'escape' | 'outside'
+
+// Keys the main process passes on to the arc menu. `toggle` is the global
+// shortcut; the others only while a menu opened from the keyboard is shown.
+export const menuKeys = ['toggle', 'left', 'right', 'up', 'down', 'enter'] as const
+export type MenuKey = (typeof menuKeys)[number]
 
 // What the preload exposes to the companion renderer as `window.kopoCompanion`.
 export interface CompanionBridge {
@@ -54,11 +60,13 @@ export interface CompanionBridge {
   // moves. Used for the gaze, and for hit testing when the window moved under
   // a still pointer (the renderer gets no mouse event in that case).
   onPointerMoved(handler: (x: number, y: number) => void): void
-  // The arc menu left `closed` (true) or got back to it (false).
-  setMenuOpen(open: boolean): void
+  // The arc menu left `closed` (true) or got back to it (false). `keys` is
+  // true while it wants the arrow keys and Enter.
+  setMenuOpen(open: boolean, keys: boolean): void
   // The pointer rested on a sleeping Kopo: wake it up.
   wake(): void
   onCloseMenu(handler: (reason: MenuCloseCommand) => void): void
+  onMenuKey(handler: (key: MenuKey) => void): void
   // Where the arc menu may draw icons, in window coordinates: the work area
   // clipped to the window. Sent when it changes.
   onMenuArea(handler: (area: Rect) => void): void

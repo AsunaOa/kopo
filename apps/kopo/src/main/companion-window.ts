@@ -6,6 +6,7 @@ import {
   skinSizeLimits,
   type CompanionPose,
   type MenuCloseCommand,
+  type MenuKey,
 } from '../shared/companion'
 import type { Rect, Size, Vec } from '../shared/geometry'
 import { companionBounds } from './placement'
@@ -23,6 +24,7 @@ export interface Companion {
   // True while the pointer is over Kopo or an icon of the arc menu.
   isInteractive(): boolean
   closeMenu(reason: MenuCloseCommand): void
+  sendMenuKey(key: MenuKey): void
   // Where the arc menu may draw, in window coordinates.
   showMenuArea(area: Rect): void
 }
@@ -33,7 +35,7 @@ export interface CompanionOptions {
   onDragEnd(): void
   onPet(): void
   onSkinSize(size: Size): void
-  onMenuOpen(open: boolean): void
+  onMenuOpen(open: boolean, keys: boolean): void
   onWake(): void
 }
 
@@ -109,9 +111,9 @@ export function createCompanion(options: CompanionOptions): Companion {
     if (!fromCompanion(event) || !interactive || dragging) return
     options.onPet()
   })
-  ipcMain.on(companionChannels.setMenuOpen, (event, open: unknown) => {
-    if (!fromCompanion(event) || typeof open !== 'boolean') return
-    options.onMenuOpen(open)
+  ipcMain.on(companionChannels.setMenuOpen, (event, open: unknown, keys: unknown) => {
+    if (!fromCompanion(event) || typeof open !== 'boolean' || typeof keys !== 'boolean') return
+    options.onMenuOpen(open, open && keys)
   })
   // Only from a pointer resting on Kopo.
   ipcMain.on(companionChannels.wake, (event) => {
@@ -181,6 +183,9 @@ export function createCompanion(options: CompanionOptions): Companion {
     isInteractive: () => interactive,
     closeMenu(reason) {
       if (!win.isDestroyed()) win.webContents.send(companionChannels.closeMenu, reason)
+    },
+    sendMenuKey(key) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.menuKey, key)
     },
     showMenuArea(area) {
       if (!win.isDestroyed()) win.webContents.send(companionChannels.menuArea, area)

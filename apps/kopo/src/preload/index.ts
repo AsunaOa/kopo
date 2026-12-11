@@ -4,7 +4,9 @@ import {
   companionChannels,
   type CompanionBridge,
   type CompanionPose,
+  menuKeys,
   type MenuCloseCommand,
+  type MenuKey,
 } from '../shared/companion'
 import type { Rect } from '../shared/geometry'
 
@@ -37,8 +39,8 @@ const bridge: CompanionBridge = {
       if (typeof x === 'number' && typeof y === 'number') handler(x, y)
     })
   },
-  setMenuOpen(open) {
-    ipcRenderer.send(companionChannels.setMenuOpen, open)
+  setMenuOpen(open, keys) {
+    ipcRenderer.send(companionChannels.setMenuOpen, open, keys)
   },
   wake() {
     ipcRenderer.send(companionChannels.wake)
@@ -46,6 +48,11 @@ const bridge: CompanionBridge = {
   onCloseMenu(handler) {
     ipcRenderer.on(companionChannels.closeMenu, (_event, reason: unknown) => {
       if (reason === 'escape' || reason === 'outside') handler(reason satisfies MenuCloseCommand)
+    })
+  },
+  onMenuKey(handler) {
+    ipcRenderer.on(companionChannels.menuKey, (_event, key: unknown) => {
+      if (menuKeys.includes(key as MenuKey)) handler(key as MenuKey)
     })
   },
   onMenuArea(handler) {

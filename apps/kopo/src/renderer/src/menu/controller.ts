@@ -19,6 +19,7 @@ import type { Rect, Size, Vec } from '../../../shared/geometry'
 import type { HitRegion } from '../../../shared/hit-test'
 import type { Translate } from '../../../shared/i18n'
 import { drawIcon, drawLabel, menuStyle } from './draw'
+import { moveFocus, type FocusKey } from './focus'
 import { nextPageItem, type MenuItem } from './items'
 import {
   createMenuMotion,
@@ -43,8 +44,10 @@ export interface MenuPlacement {
 export interface ArcMenuOptions {
   items: readonly MenuItem[]
   t: Translate
-  // Called when the menu leaves `closed` and when it gets back to it.
-  onOpenChange(open: boolean): void
+  // Called when the menu leaves `closed` or gets back to it, and when it
+  // starts or stops listening to the arrow keys and Enter (`keys`, only
+  // while a menu opened from the keyboard is shown).
+  onOpenChange(open: boolean, keys: boolean): void
   config?: MenuConfig
 }
 
@@ -56,10 +59,17 @@ export interface ArcMenu {
   pointer(client: Vec, screen: Vec, onKopo: boolean): void
   pointerLeft(): void
   close(reason: MenuCloseReason): void
+  // The global shortcut: opens the menu from the keyboard when `canOpen`,
+  // closes it when it is shown.
+  toggleFromKeyboard(canOpen: boolean): void
+  // Arrow keys move the highlight, Enter runs the highlighted icon and
+  // returns it like `activate`.
+  key(key: FocusKey | 'enter'): MenuItem | undefined
   update(dt: number): void
   // Shapes that take clicks: the icons that are unfolded.
   regions(): HitRegion[]
-  hovered(): Vec | undefined
+  // Centre of the highlighted icon (hovered, or chosen with the keys).
+  highlighted(): Vec | undefined
   iconAt(point: Vec): number | undefined
   // Runs an icon: the arrow shows the next page, anything else closes the
   // menu. Returns the item that was run, or undefined for the arrow.
@@ -83,6 +93,9 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
   let placement: MenuPlacement | undefined
   let layout: ArcItem[] = []
   let hovered: number | undefined
+  // Icon chosen with the arrow keys. The hovered icon wins while there is one.
+  let focused: number | undefined
+  let reported = { open: false, keys: false }
 
   function slotsOf(index: number): MenuItem[] {
     const shown = menuPage(options.items, index)
@@ -116,18 +129,31 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
     slots = slotsOf(index)
     motion = createMenuMotion(slots.length)
     hovered = undefined
+    focused = state.openedBy === 'keyboard' ? 0 : undefined
     relayout()
   }
 
+  function highlight(): number | undefined {
+    return isMenuShown(state) ? (hovered ?? focused) : undefined
+  }
+
   function feed(event: MenuEvent, dt = 0): void {
-    const wasClosed = state.phase === 'closed'
+    const before = state
     state = stepMenu(state, event, dt, config)
-    const isClosed = state.phase === 'closed'
-    if (!isMenuShown(state)) hovered = undefined
-    if (wasClosed === isClosed) return
-    // Each time the menu opens, it starts on the first page.
-    if (!isClosed && page !== 0) showPage(0)
-    options.onOpenChange(!isClosed)
+    const opened = !isMenuShown(before) && isMenuShown(state)
+    // Each time the menu opens, it starts on the first page, with the first
+    // icon highlighted when it was opened from the keyboard.
+    if (opened) showPage(0)
+    if (!isMenuShown(state)) {
+      hovered = undefined
+      focused = undefined
+    }
+    const open = state.phase !== 'closed'
+    const keys = isMenuShown(state) && state.openedBy === 'keyboard'
+    if (open !== reported.open || keys !== reported.keys) {
+      reported = { open, keys }
+      options.onOpenChange(open, keys)
+    }
   }
 
   function clickable(index: number): boolean {
@@ -154,6 +180,17 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
     return Math.hypot(point.x - anchor.x, point.y - anchor.y) <= limit
   }
 
+  function activate(index: number): MenuItem | undefined {
+    const item = slots[index]
+    if (!item || !clickable(index)) return undefined
+    if (item === nextPageItem) {
+      showPage(page + 1)
+      return undefined
+    }
+    feed({ type: 'close', reason: 'activated' })
+    return item
+  }
+
   return {
     phase: () => state.phase,
 
@@ -174,6 +211,8 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
     pointer(client, screen, onKopo) {
       const icon = iconAt(client)
       hovered = icon
+      // The keys carry on from the icon the pointer was on.
+      if (icon !== undefined) focused = icon
       let zone: PointerZone = 'away'
       if (onKopo) zone = 'kopo'
       else if (isMenuShown(state) && (icon !== undefined || nearArc(client))) zone = 'menu'
@@ -189,9 +228,26 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
       feed({ type: 'close', reason })
     },
 
+    toggleFromKeyboard(canOpen) {
+      if (isMenuShown(state)) feed({ type: 'close', reason: 'shortcut' })
+      else if (canOpen) feed({ type: 'open' })
+    },
+
+    key(key) {
+      if (!isMenuShown(state)) return undefined
+      if (key === 'enter') {
+        const index = highlight()
+        return index === undefined ? undefined : activate(index)
+      }
+      // The keys take over from the pointer until it moves again.
+      focused = moveFocus(layout, highlight(), key)
+      hovered = undefined
+      return undefined
+    },
+
     update(dt) {
       feed({ type: 'tick' }, dt)
-      motion = stepMenuMotion(motion, isMenuShown(state), hovered, dt)
+      motion = stepMenuMotion(motion, isMenuShown(state), highlight(), dt)
     },
 
     regions() {
@@ -202,28 +258,20 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
       )
     },
 
-    hovered() {
-      if (hovered === undefined) return undefined
-      const place = layout[hovered]
+    highlighted() {
+      const index = highlight()
+      const place = index === undefined ? undefined : layout[index]
       return place ? { x: place.x, y: place.y } : undefined
     },
 
     iconAt,
 
-    activate(index) {
-      const item = slots[index]
-      if (!item || !clickable(index)) return undefined
-      if (item === nextPageItem) {
-        showPage(page + 1)
-        return undefined
-      }
-      feed({ type: 'close', reason: 'activated' })
-      return item
-    },
+    activate,
 
     draw(ctx) {
       if (!placement || (state.phase === 'closed' && isFolded(motion))) return
       const { anchor } = placement
+      const highlighted = highlight()
       let label: { text: string; at: ReturnType<typeof iconPose> } | undefined
       for (const [index, place] of layout.entries()) {
         const icon = motion.icons[index]
@@ -231,7 +279,8 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
         if (!icon || !item) continue
         const pose = iconPose(icon, anchor, place)
         drawIcon(ctx, { item, pose, isArrow: item === nextPageItem })
-        if (index === hovered && pose.glow > 0.05) label = { text: options.t(item.label), at: pose }
+        if (index === highlighted && pose.glow > 0.05)
+          label = { text: options.t(item.label), at: pose }
       }
       if (label) drawLabel(ctx, label.text, label.at, placement.canvas)
     },

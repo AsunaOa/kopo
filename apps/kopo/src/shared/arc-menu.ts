@@ -2,10 +2,12 @@
 // the caller feeds time and pointer events in. Drawing and hit testing live in
 // the companion renderer.
 //
-// closed -> opening: the pointer rests on Kopo for `openDelay`.
+// closed -> opening: the pointer rests on Kopo for `openDelay`, or the
+//   global shortcut is pressed (also from closing).
 // opening -> open: after `openDuration`, the time the icons take to unfold.
-// opening/open -> closing: Escape, a click elsewhere, an item activated, a
-//   drag, or (auto mode) the pointer away from Kopo and the arc for `closeGrace`.
+// opening/open -> closing: Escape, the shortcut again, a click elsewhere, an
+//   item activated, a drag, or (auto mode, opened with the pointer) the
+//   pointer away from Kopo and the arc for `closeGrace`.
 // closing -> closed: after `closeDuration`.
 
 import type { Vec } from './geometry'
@@ -15,6 +17,10 @@ export type MenuPhase = 'closed' | 'opening' | 'open' | 'closing'
 // auto: closes shortly after the pointer leaves. sticky: stays open until a
 // click elsewhere, Escape or an action.
 export type CloseMode = 'auto' | 'sticky'
+
+// How the menu was opened. A menu opened from the keyboard does not close
+// because the pointer is away: the pointer is usually somewhere else.
+export type MenuOpener = 'pointer' | 'keyboard'
 
 // Where the pointer is: over Kopo, over the open menu (an icon or the area
 // around the arc), or anywhere else.
@@ -55,9 +61,11 @@ export interface MenuState {
   // False after the menu closed with the pointer still on Kopo. The pointer
   // has to leave Kopo once before resting on it opens the menu again.
   armed: boolean
+  // How the menu was last opened.
+  openedBy: MenuOpener
 }
 
-export type MenuCloseReason = 'escape' | 'outside' | 'activated' | 'drag'
+export type MenuCloseReason = 'escape' | 'shortcut' | 'outside' | 'activated' | 'drag'
 
 export type MenuEvent =
   | { type: 'tick' }
@@ -67,6 +75,8 @@ export type MenuEvent =
   // The pointer left the window or is unknown.
   | { type: 'pointer.left' }
   | { type: 'close'; reason: MenuCloseReason }
+  // The global shortcut opened the menu.
+  | { type: 'open' }
 
 export function createMenuState(): MenuState {
   return {
@@ -77,6 +87,7 @@ export function createMenuState(): MenuState {
     restFrom: undefined,
     away: 0,
     armed: true,
+    openedBy: 'pointer',
   }
 }
 
@@ -101,7 +112,7 @@ function advance(state: MenuState, dt: number, config: MenuConfig): MenuState {
     case 'closed': {
       if (timed.zone !== 'kopo' || !timed.armed) return timed
       const rest = timed.rest + dt
-      if (rest >= config.openDelay) return enter(timed, 'opening')
+      if (rest >= config.openDelay) return { ...enter(timed, 'opening'), openedBy: 'pointer' }
       return { ...timed, rest }
     }
     case 'opening':
@@ -110,7 +121,8 @@ function advance(state: MenuState, dt: number, config: MenuConfig): MenuState {
         timed.phase === 'opening' && timed.phaseTime >= config.openDuration
           ? { ...timed, phase: 'open' as const, phaseTime: timed.phaseTime - config.openDuration }
           : timed
-      if (config.closeMode === 'sticky' || shown.zone !== 'away') return shown
+      const stays = config.closeMode === 'sticky' || shown.openedBy === 'keyboard'
+      if (stays || shown.zone !== 'away') return shown
       const away = shown.away + dt
       if (away >= config.closeGrace) return enter(shown, 'closing')
       return { ...shown, away }
@@ -132,6 +144,9 @@ function applyEvent(state: MenuState, event: MenuEvent, config: MenuConfig): Men
     case 'close':
       if (!isMenuShown(state)) return state
       return enter(state, 'closing')
+    case 'open':
+      if (isMenuShown(state)) return state
+      return { ...enter(state, 'opening'), openedBy: 'keyboard' }
   }
 }
 

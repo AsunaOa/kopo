@@ -46,10 +46,11 @@ let menuArea: Rect = { x: 0, y: 0, width: window.innerWidth, height: window.inne
 const menu = createArcMenu({
   items: dummyItems,
   t: createTranslator(resolveLocale(navigator.language)),
-  onOpenChange(open) {
-    bridge.setMenuOpen(open)
-    // Resting the pointer on a sleeping Kopo wakes it up.
-    if (open && animator.mode === 'sleep') bridge.wake()
+  onOpenChange(open, keys) {
+    bridge.setMenuOpen(open, keys)
+    // Resting the pointer on a sleeping Kopo wakes it up. The shortcut wakes
+    // it from the main process.
+    if (open && !keys && animator.mode === 'sleep') bridge.wake()
   },
 })
 
@@ -148,7 +149,7 @@ function updatePointer(x: number, y: number): void {
 
 // Kopo looks at the hovered icon, otherwise at the pointer.
 function aimGaze(): void {
-  const target = menu.hovered() ?? pointer
+  const target = menu.highlighted() ?? pointer
   const from = eyes()
   animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }
@@ -230,6 +231,16 @@ bridge.onPointerMoved((x, y) => {
   updateInteractive(x, y)
 })
 bridge.onCloseMenu((reason) => menu.close(reason))
+bridge.onMenuKey((key) => {
+  if (key === 'toggle') {
+    // Not while Kopo is held or falling.
+    menu.toggleFromKeyboard(!dragging && animator.mode !== 'drag' && animator.mode !== 'fall')
+  } else if (menu.key(key)) {
+    // Stand-in actions: Kopo hops, the menu closes.
+    animator = bounce(animator)
+  }
+  aimGaze()
+})
 bridge.onMenuArea((area) => {
   menuArea = area
 })
