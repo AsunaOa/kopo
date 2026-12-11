@@ -19,6 +19,8 @@ npm run typecheck
 npm test
 ```
 
+`npm run test:security` builds and runs the plugin sandbox checks in a real Electron (no Node access in plugins, no network, nothing outside the plugin folder, permission checks). Run it when you touch the plugin host or the plugin preload.
+
 ## Guidelines
 
 - Keep the core small. If something can be a plugin, it should be one.

@@ -11,7 +11,9 @@
     "build": "electron-vite build",
     "prepreview": "install-electron",
     "preview": "electron-vite preview",
-    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json"
+    "typecheck": "tsc -p tsconfig.node.json && tsc -p tsconfig.web.json",
+    "pretest:security": "install-electron",
+    "test:security": "electron-vite build --mode security && electron out/security/main/index.js"
   },
   "devDependencies": {
     "@kopo/plugin-api": "*",
