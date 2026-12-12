@@ -4,3 +4,4 @@
   reference, and permissions.
 - Built-in plugins:
   - [Timer](built-in/timer.md)
+  - [Notes](built-in/notes.md)

@@ -6,7 +6,7 @@ plugin is a folder with a manifest and some JavaScript. It can put actions in
 Kopo's arc menu, make Kopo talk, open small panels, keep data and settings, and
 use a few system features once the user allows it.
 
-This guide covers plugin API v1 (`kopoApi` `1.2.0`).
+This guide covers plugin API v1 (`kopoApi` `1.3.0`).
 
 - [Plugins reduce risk, they do not remove it](#plugins-reduce-risk-they-do-not-remove-it)
 - [How Kopo finds and runs plugins](#how-kopo-finds-and-runs-plugins)
@@ -312,7 +312,7 @@ pixel outline with notched corners around your page, and a tail that points
 at Kopo. Your `body` is the inside of the bubble; it scrolls on its own if the
 content is taller. Keep the look close to Kopo's (flat colours, a dark
 outline, no shadows) so the panel feels part of it. Kopo also draws a small
-pixel cross in the top corner away from the tail, which closes the panel;
+pixel cross in the top right corner, which closes the panel;
 leave about 24 pixels free there.
 
 A panel's size can be set on its action with `width` and `height` (API 1.2),
@@ -452,7 +452,8 @@ does not open.
 | `id`              | yes              | Starts with a letter, then letters, digits, `-` or `_`, at most 64 characters. Unique in the plugin.    |
 | `title`           | yes              | Shown next to the icon on hover. Not empty, at most 40 characters.                                      |
 | `icon`            | yes              | Path to a `.svg` or `.png`.                                                                             |
-| `kind`            | yes              | `instant` or `panel`.                                                                                   |
+| `kind`            | yes              | `instant`, `panel` or `group` (API 1.3).                                                                |
+| `items`           | for `group` only | 2 to 4 ids of the plugin's `instant` or `panel` actions. An action can be in one group only.            |
 | `panel`           | for `panel` only | Path to an `.html` page. Not allowed on an `instant` action.                                            |
 | `width`, `height` | no               | Panel actions only (API 1.2). Size of the panel opened from the menu, in CSS pixels. Default 320 x 400. |
 | `frame`           | no               | Panel actions only (API 1.2). `bubble` (default) or `none`, see [Add a panel](#8-add-a-panel).          |
@@ -460,7 +461,23 @@ does not open.
 - `instant`: picking it calls the handler registered with
   `kopo.actions.onInvoke(id, ...)` in the main script.
 - `panel`: picking it opens the `panel` page next to Kopo. The main script is
-  not involved.
+  not involved. Picking it again while the panel is open closes it.
+- `group` (API 1.3): one icon for several actions. When the user hovers it
+  (or reaches it with the arrow keys), its `items` pop out above it as small
+  bubbles; the user picks one of them. The actions of a group are not shown
+  on their own in the menu, and only the group can be pinned in the Hub.
+  The built-in Notes plugin uses one:
+
+```json
+"actions": [
+  { "id": "new", "title": "New note", "icon": "new.svg", "kind": "instant" },
+  { "id": "list", "title": "My notes", "icon": "list.svg", "kind": "panel", "panel": "panel.html" },
+  { "id": "notes", "title": "Notes", "icon": "icon.svg", "kind": "group", "items": ["new", "list"] }
+]
+```
+
+With the keyboard, Up or Enter on a group goes into its bubbles, Left and
+Right move between them, Down comes back.
 
 ### Settings
 
@@ -554,6 +571,9 @@ the log shows the path and the code.
 | `permission.host`         | The host in `network:<host>` is not valid.                                                                           |
 | `activation.unknown`      | Unknown activation event.                                                                                            |
 | `activation.noAction`     | `onAction:<id>` names an action that does not exist.                                                                 |
+| `group.noAction`          | A group's `items` names something that is not an `instant` or `panel` action of the plugin.                          |
+| `group.size`              | A group has fewer than 2 or more than 4 items.                                                                       |
+| `group.twice`             | An action is in two groups.                                                                                          |
 | `setting.minMax`          | `min` is greater than `max`.                                                                                         |
 | `setting.defaultRange`    | `default` is outside `min` and `max`.                                                                                |
 | `setting.defaultOption`   | `default` is not one of the option values.                                                                           |
@@ -659,11 +679,15 @@ the text, or with `null` to take the bubble away.
 Added in API 1.2. Gives Kopo something to do for the plugin, until it is set
 back to `null`.
 
-- `activity`: `"waiting"` or `null`. While waiting, Kopo stays where it is
-  and does not doze off, looks focused, glances up at its status bubble now
-  and then, and taps its foot every few seconds.
+- `activity`: `"waiting"`, `"writing"` (API 1.3) or `null`. For both, Kopo
+  stays where it is, does not doze off and looks focused.
+  - `waiting`: Kopo glances up at its status bubble now and then and taps
+    its foot every few seconds.
+  - `writing`: Kopo scribbles on a small pixel notepad in front of it. Set
+    it while the user types in your panel and clear it a moment after they
+    stop.
 - Like the status, it belongs to the page that set it.
-- Throws `[invalid] The activity must be null or one of waiting.`
+- Throws `[invalid] The activity must be null or one of waiting, writing.`
 - Permission: none.
 
 ### kopo.actions
@@ -977,13 +1001,14 @@ translated manifest texts.
 
 ## Versions
 
-The plugin API follows semantic versioning. This Kopo supports API `1.2.0`.
+The plugin API follows semantic versioning. This Kopo supports API `1.3.0`.
 
 | Version | Added                                                                                                                                                                      |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1.0     | everything else in this guide                                                                                                                                              |
 | 1.1     | [`kopo.locale`](#kopolocale)                                                                                                                                               |
 | 1.2     | panel `width`, `height` and `frame` on actions, [`kopo.ui.setStatus`](#kopouisetstatustext--promisevoid), [`kopo.ui.setActivity`](#kopouisetactivityactivity--promisevoid) |
+| 1.3     | [`group` actions](#actions), the `writing` activity                                                                                                                        |
 
 `kopoApi` says which versions a plugin works with:
 
