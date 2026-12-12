@@ -111,15 +111,17 @@ function outlineImage(): string {
   return svg(3 * cell, 3 * cell, rects)
 }
 
-// The close button, a pixel cross in the top corner away from the tail. The
-// core draws it with the frame and catches the clicks on it, so the page
-// cannot hide or move it with its own script. In CSS pixels, from the
-// window's top left.
+// The close button, a pixel cross in the top right corner of the bubble,
+// always, so plugins know where to leave room. The core draws it with the
+// frame and catches the clicks on it, so the page cannot hide or move it
+// with its own script. In CSS pixels, from the window's top left.
 export function closeBox(frame: PanelFrame, windowWidth: number): Rect {
   const cell = bubbleStyle.cell
   const size = 5 * cell
   const margin = 2 * cell
-  const x = frame.side === 'left' ? windowWidth - cell - margin - size : cell + margin
+  // The tail takes the window's right edge when Kopo is on the right.
+  const right = frame.side === 'right' ? windowWidth - tailWidth : windowWidth
+  const x = right - cell - margin - size
   return { x, y: cell + margin, width: size, height: size }
 }
 

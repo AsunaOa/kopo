@@ -1,7 +1,7 @@
 // The shape of kopo-plugin.json once validated. Optional lists are filled in
 // with empty ones, so code that reads a manifest never checks for them.
 
-export type ActionKind = 'instant' | 'panel'
+export type ActionKind = 'instant' | 'panel' | 'group'
 
 export interface InstantAction {
   // Unique within the plugin.
@@ -30,7 +30,19 @@ export interface PanelAction {
   frame?: 'bubble' | 'none'
 }
 
-export type ActionContribution = InstantAction | PanelAction
+// API 1.3. One icon in the arc menu that shows the plugin's actions listed in
+// `items` as small bubbles above it when it is hovered or chosen. Those
+// actions are then only in the group, not on their own in the menu.
+export interface GroupAction {
+  id: string
+  title: string
+  icon: string
+  kind: 'group'
+  // 2 to 4 ids of the plugin's instant or panel actions.
+  items: string[]
+}
+
+export type ActionContribution = InstantAction | PanelAction | GroupAction
 
 export type SettingType = 'boolean' | 'string' | 'number' | 'select' | 'secret'
 

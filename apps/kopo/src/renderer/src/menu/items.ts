@@ -12,6 +12,8 @@ export interface MenuItem {
   label: string
   glyph?: Glyph
   image?: HTMLImageElement
+  // A group's actions (API 1.3), shown above it when it is highlighted.
+  children?: MenuItem[]
 }
 
 // The arrow's label is translated where it is drawn.
@@ -32,11 +34,15 @@ function imageFor(url: string): HTMLImageElement | undefined {
 
 export function menuItemsFrom(entries: readonly MenuEntry[]): MenuItem[] {
   // Icons of actions that are gone can go too.
-  const used = new Set(entries.map((entry) => entry.icon))
+  const used = new Set(
+    entries.flatMap((entry) => [entry.icon, ...(entry.children ?? []).map((child) => child.icon)]),
+  )
   for (const url of images.keys()) if (!used.has(url)) images.delete(url)
-  return entries.map((entry) => ({
+  const itemOf = (entry: MenuEntry): MenuItem => ({
     id: entry.key,
     label: entry.title,
     image: imageFor(entry.icon),
-  }))
+    ...(entry.children?.length ? { children: entry.children.map(itemOf) } : {}),
+  })
+  return entries.map(itemOf)
 }

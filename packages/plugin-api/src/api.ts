@@ -39,7 +39,9 @@ export interface OpenPanelOptions {
 // What Kopo is doing for a plugin (kopo.ui.setActivity, API 1.2).
 // `waiting`: Kopo stays where it is, looks focused, glances at its status
 // bubble and taps its foot now and then, as while a timer runs.
-export type KopoActivity = 'waiting'
+// `writing` (API 1.3): Kopo stays where it is and scribbles on a small
+// notepad, as while the user writes a note.
+export type KopoActivity = 'waiting' | 'writing'
 
 export interface KopoUi {
   // Shows a speech bubble next to Kopo.

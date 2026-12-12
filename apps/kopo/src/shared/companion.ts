@@ -58,6 +58,9 @@ export interface MenuEntry {
   title: string
   // A data: URL of the icon, so the companion never loads plugin files.
   icon: string
+  // A group (API 1.3): its actions, shown above it when it is highlighted.
+  // Picking the group itself runs nothing.
+  children?: MenuEntry[]
 }
 
 export interface SpeechBubble {

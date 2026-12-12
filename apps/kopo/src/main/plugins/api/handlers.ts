@@ -55,7 +55,7 @@ const expressions: readonly KopoExpression[] = [
   'focused',
 ]
 
-const activities: readonly KopoActivity[] = ['waiting']
+const activities: readonly KopoActivity[] = ['waiting', 'writing']
 
 export const statusLimits = { maxLength: 24 } as const
 

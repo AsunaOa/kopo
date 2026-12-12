@@ -146,6 +146,8 @@ describe('API v1 handlers', () => {
     const { call, deps } = setUp()
     await call('ui.setActivity', 'waiting')
     expect(deps.setActivity).toHaveBeenLastCalledWith(expect.anything(), 'waiting')
+    await call('ui.setActivity', 'writing')
+    expect(deps.setActivity).toHaveBeenLastCalledWith(expect.anything(), 'writing')
     await call('ui.setActivity', null)
     expect(deps.setActivity).toHaveBeenLastCalledWith(expect.anything(), null)
     expect(await code(call('ui.setActivity', 'dancing'))).toBe('invalid')

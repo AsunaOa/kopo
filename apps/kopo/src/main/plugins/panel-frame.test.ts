@@ -40,7 +40,7 @@ describe('tail', () => {
 })
 
 describe('closeBox', () => {
-  it('sits in the top corner away from the tail, inside the outline', () => {
+  it('sits in the top right corner, inside the outline, whatever the tail side', () => {
     expect(closeBox({ style: 'bubble', side: 'left', tailY: 50 }, 330)).toEqual({
       x: 306,
       y: 9,
@@ -48,7 +48,7 @@ describe('closeBox', () => {
       height: 15,
     })
     expect(closeBox({ style: 'bubble', side: 'right', tailY: 50 }, 330)).toEqual({
-      x: 9,
+      x: 297,
       y: 9,
       width: 15,
       height: 15,

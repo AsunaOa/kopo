@@ -41,7 +41,7 @@ export function checkKeys(
   }
 }
 
-function has(obj: Obj, key: string): boolean {
+export function has(obj: Obj, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, key)
 }
 

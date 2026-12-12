@@ -3,6 +3,8 @@
 import {
   checkKeys,
   checkUnique,
+  has,
+  readArray,
   field,
   index,
   isObject,
@@ -14,10 +16,11 @@ import {
 } from './fields'
 import type { ActionContribution } from './types'
 
-const kinds = ['instant', 'panel'] as const
+const kinds = ['instant', 'panel', 'group'] as const
 const common = ['id', 'title', 'icon', 'kind'] as const
 const iconExtensions = ['.svg', '.png']
 const panelKeys = ['panel', 'width', 'height', 'frame']
+const groupKeys = ['items']
 const frames = ['bubble', 'none'] as const
 
 // Only used when the whole manifest is valid, so every field is set by then.
@@ -33,8 +36,22 @@ function readAction(issues: Issues, value: unknown, path: string): ActionContrib
   const icon = readPath(issues, value, 'icon', path, iconExtensions)
   const kind = readString(issues, value, 'kind', path, { required: true, max: 20 })
 
+  if (kind === 'group') {
+    checkKeys(issues, value, path, [...common, ...groupKeys], panelKeys)
+    const list = readArray(issues, value, 'items', path)
+    if (!has(value, 'items')) issues.add(field(path, 'items'), 'field.missing')
+    const items: string[] = []
+    list.forEach((item, i) => {
+      if (typeof item !== 'string') issues.add(index(field(path, 'items'), i), 'expected.string')
+      else items.push(item)
+    })
+    if (has(value, 'items') && (list.length < 2 || list.length > 4)) {
+      issues.add(field(path, 'items'), 'group.size')
+    }
+    return { id, title, icon, kind, items } as ActionContribution
+  }
   if (kind === 'panel') {
-    checkKeys(issues, value, path, [...common, ...panelKeys])
+    checkKeys(issues, value, path, [...common, ...panelKeys], groupKeys)
     const panel = readPath(issues, value, 'panel', path, ['.html'])
     // API 1.2: the panel's size when opened from the menu. Kopo keeps it
     // within the same limits as kopo.ui.openPanel.
@@ -60,14 +77,14 @@ function readAction(issues: Issues, value: unknown, path: string): ActionContrib
     } as ActionContribution
   }
   if (kind === 'instant') {
-    checkKeys(issues, value, path, common, panelKeys)
+    checkKeys(issues, value, path, common, [...panelKeys, ...groupKeys])
     return { id, title, icon, kind } as ActionContribution
   }
   if (kind !== undefined) {
     issues.add(field(path, 'kind'), 'value.notAllowed', { value: kind, allowed: kinds.join(', ') })
   }
   // Without a known kind, `panel` cannot be judged.
-  checkKeys(issues, value, path, [...common, ...panelKeys])
+  checkKeys(issues, value, path, [...common, ...panelKeys, ...groupKeys])
   return undefined
 }
 
@@ -87,5 +104,27 @@ export function readActions(
     const id = isObject(value) ? value.id : undefined
     if (typeof id === 'string') checkUnique(issues, ids, id, field(at, 'id'))
   })
+  checkGroups(issues, list, path)
   return { actions, ids }
+}
+
+// Each item of a group is an instant or panel action of the plugin, in one
+// group only.
+function checkGroups(issues: Issues, list: unknown[], path: string): void {
+  const kindOf = new Map<string, unknown>()
+  for (const value of list) {
+    if (isObject(value) && typeof value.id === 'string') kindOf.set(value.id, value.kind)
+  }
+  const grouped = new Set<string>()
+  list.forEach((value, i) => {
+    if (!isObject(value) || value.kind !== 'group' || !Array.isArray(value.items)) return
+    value.items.forEach((item, j) => {
+      if (typeof item !== 'string') return
+      const at = index(field(index(path, i), 'items'), j)
+      const kind = kindOf.get(item)
+      if (kind !== 'instant' && kind !== 'panel') issues.add(at, 'group.noAction', { action: item })
+      else if (grouped.has(item)) issues.add(at, 'group.twice', { action: item })
+      grouped.add(item)
+    })
+  })
 }

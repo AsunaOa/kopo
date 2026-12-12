@@ -25,6 +25,7 @@ import { createArcMenu } from './menu/controller'
 import { menuItemsFrom, type MenuItem } from './menu/items'
 import { builtInSkins } from './skins'
 import { drawBubble, showBubble, stepBubble, type Bubble } from './speech-bubble'
+import { drawWriting } from './writing'
 import { createStage } from './stage'
 
 const bridge = window.kopoCompanion
@@ -157,6 +158,13 @@ function animate(now: number): void {
     stage.clear()
     stage.draw(skin, frameOf(animator), feet().x, feet().y, scale)
     stage.paint((ctx) => {
+      // Also while Kopo reacts to the keyboard: writing is typing.
+      if (
+        animator.activity === 'writing' &&
+        (animator.mode === 'idle' || animator.mode === 'typing')
+      ) {
+        drawWriting(ctx, feet(), kopoSize().width, animator.facing, animator.time, 3)
+      }
       // The menu takes the space above Kopo while it is open.
       const shown = bubble ?? status
       if (shown && menu.phase() === 'closed') {
@@ -207,7 +215,10 @@ function aimGaze(): void {
     menu.phase() === 'closed' &&
     animator.time % glance.every < glance.for
   const statusPoint = { x: feet().x, y: feet().y - kopoSize().height - 24 }
-  const target = menu.highlighted() ?? (glancing ? statusPoint : pointer)
+  // While writing, Kopo looks down at its notepad.
+  const notepad = { x: feet().x + animator.facing * kopoSize().width, y: feet().y + 10 }
+  const writing = animator.activity === 'writing' && menu.phase() === 'closed'
+  const target = menu.highlighted() ?? (writing ? notepad : glancing ? statusPoint : pointer)
   const from = eyes()
   animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }

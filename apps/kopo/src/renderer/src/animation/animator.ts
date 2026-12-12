@@ -141,7 +141,7 @@ export function frameOf(state: AnimatorState): SkinFrame {
     expression:
       state.shown && state.time < state.shown.until && state.mode !== 'sleep'
         ? state.shown.expression
-        : state.activity === 'waiting' && state.mode === 'idle'
+        : state.activity !== null && state.mode === 'idle'
           ? 'focused'
           : expressionFor(state.mode, state.modeTime),
     squash: Math.min(0.35, Math.max(-0.3, state.squash.value)),

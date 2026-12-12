@@ -11,6 +11,7 @@ import type {
   PluginCommand,
   PluginCommandResult,
 } from '../shared/hub'
+import { topLevelActions } from '../shared/menu-actions'
 import { checkPinned } from '../shared/pins'
 import { ApiError } from './plugins/api/errors'
 import type { SecretStore } from './plugins/api/secrets'
@@ -130,7 +131,7 @@ export function createHubPlugins(options: HubPluginsOptions): HubPluginsSide {
         name,
         granted: info.granted.includes(name),
       })),
-      actions: manifest.contributes.actions.map((action) => ({
+      actions: topLevelActions(manifest.contributes.actions).map((action) => ({
         key: `${info.id}/${action.id}`,
         title: action.title,
         icon: icons[action.id] ?? '',
@@ -145,7 +146,9 @@ export function createHubPlugins(options: HubPluginsOptions): HubPluginsSide {
       .list()
       .filter((info) => info.enabled)
       .flatMap((info) =>
-        info.manifest.contributes.actions.map((action) => `${info.id}/${action.id}`),
+        topLevelActions(info.manifest.contributes.actions).map(
+          (action) => `${info.id}/${action.id}`,
+        ),
       )
 
   async function run(command: PluginCommand): Promise<PluginCommandResult> {

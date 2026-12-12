@@ -3,12 +3,13 @@
 // passes core events on to them.
 
 import type { KopoEventMap } from '@kopo/plugin-api/api'
-import type { PluginManifest } from '@kopo/plugin-api/manifest'
+import type { ActionContribution, PluginManifest } from '@kopo/plugin-api/manifest'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MenuEntry } from '../../shared/companion'
 import { orderMenu } from '../../shared/pins'
+import { groupItems, topLevelActions } from '../../shared/menu-actions'
 import { createJsonFile } from '../json-file'
 import type { Size } from '../../shared/geometry'
 import {
@@ -335,12 +336,18 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
       .sort(([a, x], [b, y]) => Number(y.builtIn) - Number(x.builtIn) || a.localeCompare(b))
     const result: MenuEntry[] = []
     for (const [id, entry] of enabled) {
-      for (const action of entry.manifest.contributes.actions) {
-        result.push({
-          key: `${id}/${action.id}`,
-          title: action.title,
-          icon: await iconUrl(entry.dir, action.icon),
-        })
+      const { actions } = entry.manifest.contributes
+      const entryOf = async (action: ActionContribution): Promise<MenuEntry> => ({
+        key: `${id}/${action.id}`,
+        title: action.title,
+        icon: await iconUrl(entry.dir, action.icon),
+      })
+      for (const action of topLevelActions(actions)) {
+        const item = await entryOf(action)
+        if (action.kind === 'group') {
+          item.children = await Promise.all(groupItems(actions, action).map(entryOf))
+        }
+        result.push(item)
       }
     }
     return orderMenu(result, state.pinned)
@@ -420,6 +427,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
       const actionId = key.slice(slash + 1)
       const action = entries.get(id)?.manifest.contributes.actions.find((a) => a.id === actionId)
       if (slash < 0 || !action) throw new Error(`No action ${key}`)
+      if (action.kind === 'group') return
       if (action.kind === 'panel') {
         // Picking the action of the open panel again closes it.
         const entry = entries.get(id)

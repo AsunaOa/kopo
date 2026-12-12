@@ -248,6 +248,7 @@ describe('waiting activity', () => {
     expect(frameOf(waiting).expression).toBe('focused')
     expect(frameOf(setPose(waiting, 'sleep', 1)).expression).toBe('sleepy')
     expect(frameOf(setActivity(waiting, null)).expression).toBe('neutral')
+    expect(frameOf(setActivity(waiting, 'writing')).expression).toBe('focused')
     const asked = showExpression(waiting, 'happy', 1)
     expect(frameOf(asked).expression).toBe('happy')
   })

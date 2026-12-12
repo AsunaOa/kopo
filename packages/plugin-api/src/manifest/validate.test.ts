@@ -230,7 +230,7 @@ describe('validateManifest: kopoApi', () => {
     for (const kopoApi of [
       '^1',
       '^1.1',
-      '~1.2',
+      '~1.3',
       '^1.2',
       '1.x',
       '1',
@@ -244,21 +244,21 @@ describe('validateManifest: kopoApi', () => {
   it('refuses ranges outside the subset', () => {
     for (const kopoApi of ['*', 'latest', '>= 1', '1.0.0 - 2.0.0', '^1.0.0-beta']) {
       expect(errorsOf({ ...minimal(), kopoApi }), kopoApi).toEqual([
-        { path: 'kopoApi', code: 'kopoApi.syntax', params: { range: kopoApi, supported: '1.2.0' } },
+        { path: 'kopoApi', code: 'kopoApi.syntax', params: { range: kopoApi, supported: '1.3.0' } },
       ])
     }
   })
 
   it('refuses a newer major version and says which version Kopo supports', () => {
     expect(errorsOf({ ...minimal(), kopoApi: '^2' })).toEqual([
-      { path: 'kopoApi', code: 'kopoApi.newerMajor', params: { range: '^2', supported: '1.2.0' } },
+      { path: 'kopoApi', code: 'kopoApi.newerMajor', params: { range: '^2', supported: '1.3.0' } },
     ])
   })
 
   it('refuses a newer minor version or an older major', () => {
-    expect(brief({ ...minimal(), kopoApi: '^1.3' })).toEqual(['kopoApi kopoApi.unsupported'])
+    expect(brief({ ...minimal(), kopoApi: '^1.4' })).toEqual(['kopoApi kopoApi.unsupported'])
     // ~1.0 means 1.0.x only.
-    expect(brief({ ...minimal(), kopoApi: '~1.1' })).toEqual(['kopoApi kopoApi.unsupported'])
+    expect(brief({ ...minimal(), kopoApi: '~1.2' })).toEqual(['kopoApi kopoApi.unsupported'])
     expect(brief({ ...minimal(), kopoApi: '^0.9' })).toEqual(['kopoApi kopoApi.unsupported'])
   })
 
@@ -285,6 +285,35 @@ describe('validateManifest: file paths', () => {
       expect(brief({ ...minimal(), main }), main).toEqual([`main ${code}`])
     }
     expect(brief({ ...minimal(), main: 'dist/main.js' })).toEqual([])
+  })
+
+  it('takes groups of 2 to 4 instant or panel actions, each in one group', () => {
+    const base = [
+      { id: 'a', title: 'A', icon: 'icon.svg', kind: 'instant' },
+      { id: 'b', title: 'B', icon: 'icon.svg', kind: 'panel', panel: 'p.html' },
+      { id: 'c', title: 'C', icon: 'icon.svg', kind: 'instant' },
+    ]
+    const good = { id: 'g', title: 'G', icon: 'icon.svg', kind: 'group', items: ['a', 'b'] }
+    const ok = validateManifest({ ...minimal(), contributes: { actions: [...base, good] } })
+    expect(ok.ok && ok.manifest.contributes.actions[3]).toEqual(good)
+    const actions = [
+      ...base,
+      good,
+      { id: 'h', title: 'H', icon: 'icon.svg', kind: 'group', items: ['b', 'g', 'zz'] },
+      { id: 'i', title: 'I', icon: 'icon.svg', kind: 'group', items: ['c'] },
+      { id: 'j', title: 'J', icon: 'icon.svg', kind: 'group' },
+      { id: 'k', title: 'K', icon: 'icon.svg', kind: 'group', items: ['c', 'c'], panel: 'p.html' },
+    ]
+    expect(brief({ ...minimal(), contributes: { actions } })).toEqual([
+      'contributes.actions[5].items group.size',
+      'contributes.actions[6].items field.missing',
+      'contributes.actions[7].panel field.notAllowed',
+      'contributes.actions[4].items[0] group.twice',
+      'contributes.actions[4].items[1] group.noAction',
+      'contributes.actions[4].items[2] group.noAction',
+      'contributes.actions[7].items[0] group.twice',
+      'contributes.actions[7].items[1] group.twice',
+    ])
   })
 
   it('takes a size for panels only', () => {
@@ -420,7 +449,7 @@ describe('validateManifest: actions', () => {
       {
         path: 'contributes.actions[0].kind',
         code: 'value.notAllowed',
-        params: { value: 'popup', allowed: 'instant, panel' },
+        params: { value: 'popup', allowed: 'instant, panel, group' },
       },
     ])
   })
@@ -638,9 +667,11 @@ describe('describeIssue', () => {
       describeIssue({
         path: 'contributes.actions[1].kind',
         code: 'value.notAllowed',
-        params: { value: 'popup', allowed: 'instant, panel' },
+        params: { value: 'popup', allowed: 'instant, panel, group' },
       }),
-    ).toBe('contributes.actions[1].kind: "popup" is not allowed. Use one of: instant, panel.')
+    ).toBe(
+      'contributes.actions[1].kind: "popup" is not allowed. Use one of: instant, panel, group.',
+    )
     expect(describeIssue({ path: '', code: 'expected.object' })).toBe('Must be an object.')
   })
 

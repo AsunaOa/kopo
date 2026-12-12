@@ -139,8 +139,12 @@ export function createCompanion(options: CompanionOptions): Companion {
   })
   ipcMain.on(companionChannels.runAction, (event, key: unknown) => {
     if (!fromCompanion(event) || typeof key !== 'string') return
-    // Only an entry the menu was given.
-    if (menuEntries.some((entry) => entry.key === key)) options.onRunAction(key)
+    // Only an entry the menu was given: an action, or an action of a group
+    // (a group itself runs nothing).
+    const runnable = menuEntries.flatMap((entry) =>
+      entry.children ? entry.children.map((child) => child.key) : [entry.key],
+    )
+    if (runnable.includes(key)) options.onRunAction(key)
   })
   win.webContents.on('did-finish-load', () => {
     win.webContents.send(companionChannels.menuEntries, menuEntries)
