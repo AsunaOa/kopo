@@ -5,6 +5,7 @@
 import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import { hubChannels, type HubChangeResult, type HubState } from '../shared/hub'
+import { logoImage } from './logo-image'
 
 export interface HubWindowOptions {
   state(): HubState
@@ -54,6 +55,7 @@ export function createHubWindow(options: HubWindowOptions): HubWindow {
       minHeight: 440,
       show: false,
       title: options.title(),
+      icon: logoImage(32),
       backgroundColor: '#fbf8ff',
       autoHideMenuBar: true,
       webPreferences: {
