@@ -44,6 +44,13 @@ describe('openSettingsFile', () => {
     expect(again.get().language).toBe('fr')
   })
 
+  it('applies quick changes in order without losing one', async () => {
+    const file = await openSettingsFile(path)
+    await Promise.all([file.change('language', 'fr'), file.change('walks', false)])
+    expect(file.get()).toMatchObject({ language: 'fr', walks: false })
+    expect(await readJson(path)).toMatchObject({ language: 'fr', walks: false })
+  })
+
   it('refuses bad changes without writing or telling listeners', async () => {
     const file = await openSettingsFile(path)
     const listener = vi.fn()
@@ -51,6 +58,13 @@ describe('openSettingsFile', () => {
     expect(await file.change('language', 'xx')).toEqual({ ok: false, reason: 'invalid' })
     expect(listener).not.toHaveBeenCalled()
     expect(await readdir(base)).toEqual([])
+  })
+
+  it('reads a file saved with a byte order mark', async () => {
+    await writeFile(path, '\uFEFF' + JSON.stringify({ schemaVersion: 1, language: 'fr' }))
+    const file = await openSettingsFile(path)
+    expect(file.loaded().problem).toBeUndefined()
+    expect(file.get().language).toBe('fr')
   })
 
   it('keeps a broken file as .bak and uses defaults', async () => {

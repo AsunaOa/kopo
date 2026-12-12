@@ -33,7 +33,8 @@ async function readRaw(path: string): Promise<{ raw: unknown; unreadable: boolea
     return { raw: undefined, unreadable: false }
   }
   try {
-    return { raw: JSON.parse(text) as unknown, unreadable: false }
+    // A file saved by hand may start with a byte order mark.
+    return { raw: JSON.parse(text.replace(/^\uFEFF/, '')) as unknown, unreadable: false }
   } catch {
     return { raw: undefined, unreadable: true }
   }
@@ -46,32 +47,40 @@ export async function openSettingsFile(path: string): Promise<SettingsFile> {
     console.warn(`settings.json could not be used (${loaded.problem}); kept as settings.json.bak.`)
     await copyFile(path, `${path}.bak`).catch(() => undefined)
   } else if (loaded.problem === 'fixed') {
-    console.warn(
-      `settings.json: defaults used for ${loaded.fixedKeys.join(', ') || 'unknown fields'}.`,
-    )
+    const fixed = loaded.fixedKeys.length > 0 ? loaded.fixedKeys.join(', ') : 'none'
+    console.warn(`settings.json: defaults used for ${fixed}; unknown fields ignored.`)
   }
 
   const file = createJsonFile(path)
   const listeners = new Set<SettingsListener>()
   let settings = loaded.settings
+  // Changes run one after the other, each on top of the one before.
+  let queue: Promise<unknown> = Promise.resolve()
+
+  async function apply(key: unknown, value: unknown): Promise<ChangeResult> {
+    const result = changeSetting(settings, key, value)
+    if (!result.ok) return result
+    // Written first: a change that cannot be saved is not applied.
+    await file.write(toFile(result.settings))
+    const previous = settings
+    settings = result.settings
+    for (const listener of [...listeners]) {
+      try {
+        listener(settings, previous)
+      } catch (error) {
+        console.error('A settings listener failed:', error)
+      }
+    }
+    return result
+  }
 
   return {
     get: () => settings,
     loaded: () => loaded,
-    async change(key, value) {
-      const result = changeSetting(settings, key, value)
-      if (!result.ok) return result
-      const previous = settings
-      settings = result.settings
-      await file.write(toFile(settings))
-      for (const listener of [...listeners]) {
-        try {
-          listener(settings, previous)
-        } catch (error) {
-          console.error('A settings listener failed:', error)
-        }
-      }
-      return result
+    change(key, value) {
+      const next = queue.then(() => apply(key, value))
+      queue = next.catch(() => undefined)
+      return next
     },
     onChange(listener) {
       listeners.add(listener)
