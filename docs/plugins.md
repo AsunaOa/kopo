@@ -331,16 +331,25 @@ kopo.actions.onInvoke('count', async () => {
 })
 ```
 
-Until the Hub has a settings screen for plugins, a setting keeps its default unless you change it by
-hand: with Kopo stopped, write
-`plugin-data/dev.example.pet-counter/settings.json` in the data folder:
+Restart Kopo, open the Hub, go to Plugins and unfold "Settings" under Pet
+counter: the greeting is there. Change it and pick "Pets so far" again. The
+plugin reads the new value; `kopo.settings.onChange` tells a running plugin
+right away.
 
-```json
-{ "greeting": "Hello there." }
-```
+How each type is shown:
 
-A value that does not fit the manifest (wrong type, out of range) is ignored
-and the default is used.
+- `boolean`: a switch.
+- `string`: a text field, saved when it loses focus or on Enter.
+- `number`: a field that refuses values outside `min` and `max`.
+- `select`: a list of the option labels.
+- `secret`: a password field. Once saved, the value is never shown again,
+  not even in the Hub: the user can only replace it or forget it. Read it with
+  `kopo.secrets.get(key)`.
+
+Labels and descriptions are shown as written in the manifest. The values are
+kept in `plugin-data/<id>/settings.json` (secrets in `secrets.json`,
+encrypted). A stored value that does not fit the manifest (after an update,
+say) is ignored and the default is used.
 
 ### 10. Ask for a permission
 
