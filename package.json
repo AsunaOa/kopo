@@ -15,7 +15,7 @@
     "dev": "npm run dev -w kopo",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p plugins",
     "test": "vitest run",
     "build": "npm run build --workspaces --if-present",
     "test:security": "npm run test:security -w kopo"

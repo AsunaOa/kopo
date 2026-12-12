@@ -15,5 +15,10 @@ export default tseslint.config(
     files: ['apps/kopo/src/renderer/**/*.ts'],
     languageOptions: { globals: { ...globals.browser } },
   },
+  {
+    // Plugins run in a sandboxed page with `kopo` and no Node.
+    files: ['plugins/**/*.js'],
+    languageOptions: { globals: { ...globals.browser, kopo: 'readonly' } },
+  },
   prettier,
 )
