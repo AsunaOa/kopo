@@ -66,7 +66,7 @@ if (!app.requestSingleInstanceLock()) {
     driver = createKopoDriver({ companion, bus, input })
     arcMenu = createArcMenuHost(companion, bus, driver)
     tray = createTray(companion, t, () => app.quit())
-    plugins = startPluginSystem(companion, bus)
+    plugins = startPluginSystem(companion, bus, () => app.getLocale())
   })
 
   app.on('before-quit', () => {

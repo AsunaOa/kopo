@@ -6,7 +6,7 @@ plugin is a folder with a manifest and some JavaScript. It can put actions in
 Kopo's arc menu, make Kopo talk, open small panels, keep data and settings, and
 use a few system features once the user allows it.
 
-This guide covers plugin API v1 (`kopoApi` `1.0.0`).
+This guide covers plugin API v1 (`kopoApi` `1.1.0`).
 
 - [Plugins reduce risk, they do not remove it](#plugins-reduce-risk-they-do-not-remove-it)
 - [How Kopo finds and runs plugins](#how-kopo-finds-and-runs-plugins)
@@ -707,6 +707,25 @@ runs, so use `onStartup` for a plugin that must not miss any.
 - Throws `[invalid] Unknown event "<name>". Use one of idle.started, idle.ended, kopo.petted, time.minute.`
 - Permission: none.
 
+### kopo.locale
+
+Added in API 1.1. A plugin that uses it should say `"kopoApi": "^1.1"`.
+
+#### `kopo.locale.get() → Promise<string>`
+
+The language the user chose for Kopo in the Hub, as a language tag: `"en"`,
+`"fr"`, or, when Kopo follows the system language, the system's own tag such
+as `"fr-CA"` or `"de-DE"`. So a plugin can speak a language Kopo itself does
+not have.
+
+#### `kopo.locale.onChange(handler) → unsubscribe`
+
+Runs `handler(tag)` when the user picks another language. Kopo's own texts
+change right away; a plugin that wants to follow should listen here, or read
+`kopo.locale.get()` each time it needs a text.
+
+- Permission: none.
+
 ### kopo.timers
 
 `kopo.timers.setTimeout(handler, ms)`, `clearTimeout(id)`,
@@ -878,28 +897,34 @@ Plugins are plain JavaScript. If you prefer TypeScript or a bundler, build to
 ## Texts and languages
 
 Kopo's interface is in English and French, and plugins should be too when
-they can. API v1 has no language function yet: pick your texts from
-`navigator.language`, which follows the system language. The built-in
-`hello-kopo` plugin does it like this:
+they can. Ask Kopo which language the user chose with
+[`kopo.locale.get()`](#kopolocale) (API 1.1) and pick your texts from it. Do
+not use `navigator.language`: it is the system language, which may not be the
+one chosen in the Hub. The built-in `hello-kopo` plugin does much the same:
 
 ```js
 const strings = {
   en: { hello: 'Hello!' },
   fr: { hello: 'Bonjour !' },
 }
-const language = navigator.language.toLowerCase().split('-')[0]
+const language = (await kopo.locale.get()).toLowerCase().split('-')[0]
 const current = strings[language] ?? strings.en
 await kopo.ui.say(current.hello)
 ```
 
 Texts in the manifest (name, description, action titles, setting labels) can
-only be in one language for now. A later minor version of the API will add
-translated manifest texts and give plugins the language chosen in Kopo.
+only be in one language for now. A later minor version of the API may add
+translated manifest texts.
 
 ## Versions
 
-The plugin API follows semantic versioning. This Kopo supports API `1.0.0`.
-`kopoApi` says which versions a plugin works with:
+The plugin API follows semantic versioning. This Kopo supports API `1.1.0`.
+
+| Version                                            | Added                         |
+| -------------------------------------------------- | ----------------------------- |
+| 1.0                                                | everything else in this guide |
+| 1.1                                                | [`kopo.locale`](#kopolocale)  |
+| `kopoApi` says which versions a plugin works with: |
 
 | Range                  | Accepts             |
 | ---------------------- | ------------------- |

@@ -18,7 +18,11 @@ export interface ElectronPluginApi {
   stop(): void
 }
 
-export function createElectronPluginApi(userData: string, companion: Companion): ElectronPluginApi {
+export function createElectronPluginApi(
+  userData: string,
+  companion: Companion,
+  locale: () => string,
+): ElectronPluginApi {
   const dataDir = (id: string) => join(userData, 'plugin-data', id)
   const storages = new Map<string, PluginStorage>()
   const settings = createSettingsStore((id) => createJsonFile(join(dataDir(id), 'settings.json')))
@@ -50,6 +54,7 @@ export function createElectronPluginApi(userData: string, companion: Companion):
     }),
     clipboardWatch,
     net: createNetProxy(sessionFetch),
+    locale,
   })
 
   return { api, settings, stop: () => clipboardWatch.stop() }

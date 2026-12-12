@@ -75,6 +75,8 @@ export interface PluginHost {
   openPanelOf(): { id: string; actionId: string; page: PluginPage } | undefined
   // Sends a core event to every open page of every plugin.
   broadcast<E extends keyof KopoEventMap>(name: E, payload: KopoEventMap[E]): void
+  // Tells every running plugin page that the language changed.
+  localeChanged(locale: string): void
   // Stores a setting value (the Hub) and tells the plugin's pages.
   setSetting(id: string, key: string, value: unknown): Promise<void>
   // Stops the runtime and closes the panel; they open again when needed.
@@ -373,6 +375,9 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     },
     broadcast(name, payload) {
       for (const { page } of pages.values()) send(page, { type: 'event', name, payload })
+    },
+    localeChanged(locale) {
+      for (const { page } of pages.values()) send(page, { type: 'locale.changed', locale })
     },
     async setSetting(id, key, value) {
       const entry = entries.get(id)

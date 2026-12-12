@@ -9,6 +9,6 @@ kopo.actions.onInvoke('hello', async () => {
   const name = String((await kopo.settings.get('name')) ?? '')
     .trim()
     .slice(0, maxName)
-  await kopo.ui.say(name ? text('helloName', { name }) : text('hello'))
+  await kopo.ui.say(name ? await text('helloName', { name }) : await text('hello'))
   await kopo.ui.setExpression('happy', 1500)
 })

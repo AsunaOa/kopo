@@ -34,6 +34,7 @@ export const pluginMethods = [
   'net.fetch',
   // The body of a response net.fetch returned, whole or in chunks.
   'net.body',
+  'locale.get',
 ] as const
 
 export type PluginMethod = (typeof pluginMethods)[number]
@@ -71,3 +72,4 @@ export type PluginMessage =
   | { type: 'settings.changed'; key: string; value: boolean | number | string }
   | { type: 'clipboard.changed'; text: string }
   | { type: 'net.chunk'; id: string; chunk: string }
+  | { type: 'locale.changed'; locale: string }

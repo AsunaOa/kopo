@@ -25,9 +25,13 @@ function builtInPluginsDir(): string {
     : join(app.getAppPath(), '..', '..', 'plugins')
 }
 
-export function startPluginSystem(companion: Companion, bus: CoreBus): PluginSystem {
+export function startPluginSystem(
+  companion: Companion,
+  bus: CoreBus,
+  locale: () => string,
+): PluginSystem {
   const userData = app.getPath('userData')
-  const api = createElectronPluginApi(userData, companion)
+  const api = createElectronPluginApi(userData, companion, locale)
   const host = createPluginHost({
     sources: [
       { dir: builtInPluginsDir(), builtIn: true },

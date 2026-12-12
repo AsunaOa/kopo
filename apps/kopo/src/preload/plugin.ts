@@ -88,6 +88,7 @@ const clipboardListeners = listeners<string>(
   () => void call('clipboard.watch').catch((error: unknown) => report('clipboard.onChange', error)),
   () => void call('clipboard.unwatch').catch(() => undefined),
 )
+const localeListeners = listeners<string>()
 const chunkHandlers = new Map<string, (chunk: string) => void>()
 
 ipcRenderer.on(pluginChannels.event, (_event, message: PluginMessage) => {
@@ -100,6 +101,9 @@ ipcRenderer.on(pluginChannels.event, (_event, message: PluginMessage) => {
       break
     case 'clipboard.changed':
       clipboardListeners.emit(message.text, 'clipboard.onChange')
+      break
+    case 'locale.changed':
+      localeListeners.emit(message.locale, 'locale.onChange')
       break
     case 'net.chunk':
       chunkHandlers.get(message.id)?.(message.chunk)
@@ -199,6 +203,10 @@ const kopo: KopoApi = {
       }
       return set.add(handler)
     },
+  },
+  locale: {
+    get: () => call('locale.get'),
+    onChange: (handler) => localeListeners.add(handler),
   },
   timers: {
     // In a page, timer ids are numbers (Node's types say otherwise).

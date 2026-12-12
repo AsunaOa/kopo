@@ -1,5 +1,5 @@
 // The `window.kopo` object a plugin gets in its sandboxed runtime and panels
-// (API v1). Every call goes through the core, which checks the plugin's
+// (API v1, 1.1). Every call goes through the core, which checks the plugin's
 // permissions first. A call that needs a permission the plugin does not hold,
 // or that the user revoked, rejects with an error that says so.
 
@@ -106,6 +106,15 @@ export interface KopoEvents {
   on<E extends KopoEventName>(event: E, handler: (payload: KopoEventMap[E]) => void): Unsubscribe
 }
 
+// The language the user chose for Kopo (since API 1.1). A language tag such
+// as "fr", "en" or "de-DE": when Kopo follows the system language, plugins get
+// the system's tag, so they can use a language Kopo itself does not have.
+export interface KopoLocale {
+  get(): Promise<string>
+  // Called with the new tag when the user changes the language in the Hub.
+  onChange(handler: (locale: string) => void): Unsubscribe
+}
+
 // Timers that keep time in the hidden runtime: Kopo never throttles plugin
 // pages. Ids are only valid for the matching clear function.
 export interface KopoTimers {
@@ -162,6 +171,8 @@ export interface KopoApi {
   settings: KopoSettings
   secrets: KopoSecrets
   events: KopoEvents
+  // Since API 1.1.
+  locale: KopoLocale
   timers: KopoTimers
   notifications: KopoNotifications
   clipboard: KopoClipboard

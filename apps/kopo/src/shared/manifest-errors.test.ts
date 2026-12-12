@@ -22,10 +22,10 @@ describe('manifest error texts', () => {
     expect(result.ok).toBe(false)
     const issue = !result.ok ? result.errors[0]! : undefined
     expect(manifestIssueText(issue!, createTranslator('en'))).toBe(
-      'kopoApi: This plugin needs plugin API ^2, but this Kopo supports 1.0.0. Update Kopo to use it.',
+      'kopoApi: This plugin needs plugin API ^2, but this Kopo supports 1.1.0. Update Kopo to use it.',
     )
     expect(manifestIssueText(issue!, createTranslator('fr'))).toBe(
-      "kopoApi : Ce plugin demande l'API plugin ^2, mais ce Kopo prend en charge la 1.0.0. Mettez Kopo à jour pour l'utiliser.",
+      "kopoApi : Ce plugin demande l'API plugin ^2, mais ce Kopo prend en charge la 1.1.0. Mettez Kopo à jour pour l'utiliser.",
     )
   })
 

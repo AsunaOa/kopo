@@ -75,6 +75,7 @@ function setUp() {
       },
     }),
     net,
+    locale: () => 'fr-CA',
   } satisfies ApiDeps
   const { handlers, pageClosed } = createPluginApi(deps)
   const call = (method: keyof typeof handlers, ...args: unknown[]) =>
@@ -119,6 +120,11 @@ describe('API v1 handlers', () => {
     expect(deps.setExpression).toHaveBeenLastCalledWith('focused', 500)
     expect(await code(call('ui.setExpression', 'angry'))).toBe('invalid')
     expect(await code(call('ui.setExpression', 'happy', 60000))).toBe('invalid')
+  })
+
+  it('locale.get gives the language tag', async () => {
+    const { call } = setUp()
+    expect(await call('locale.get')).toBe('fr-CA')
   })
 
   it('storage calls go to the caller own storage', async () => {

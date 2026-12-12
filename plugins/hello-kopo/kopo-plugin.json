@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "author": "Kopo contributors",
   "description": "Kopo says hello. A small example of a plugin.",
-  "kopoApi": "^1",
+  "kopoApi": "^1.1",
   "main": "main.js",
   "activation": ["onAction:hello"],
   "permissions": [],

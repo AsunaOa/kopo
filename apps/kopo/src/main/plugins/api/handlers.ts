@@ -35,6 +35,8 @@ export interface ApiDeps {
   secrets: SecretStore
   clipboardWatch: ClipboardWatch
   net: NetProxy
+  // The language tag plugins get (kopo.locale).
+  locale(): string
 }
 
 export interface PluginApi {
@@ -76,6 +78,7 @@ export function createPluginApi(deps: ApiDeps): PluginApi {
         expressionLimits.defaultMs
       deps.setExpression(expression as KopoExpression, durationMs)
     },
+    'locale.get': () => deps.locale(),
     'storage.get': (caller, [key]) => deps.storageFor(caller.id).get(key),
     'storage.set': (caller, [key, value]) => deps.storageFor(caller.id).set(key, value),
     'storage.remove': (caller, [key]) => deps.storageFor(caller.id).remove(key),

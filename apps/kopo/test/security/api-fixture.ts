@@ -20,6 +20,7 @@ async function attempt(name, run) {
 kopo.events.on('kopo.petted', (payload) => console.log('KOPO-EVENT api petted ' + typeof payload.at))
 kopo.settings.onChange((change) => console.log('KOPO-EVENT api setting ' + change.key + '=' + change.value))
 kopo.clipboard.onChange((text) => console.log('KOPO-EVENT api clipboard ' + text))
+kopo.locale.onChange((locale) => console.log('KOPO-EVENT api locale ' + locale))
 kopo.actions.onInvoke('hello', () => console.log('KOPO-EVENT api hello'))
 
 await attempt('say', () => kopo.ui.say('Hello from a plugin').then(() => 'ok'))
@@ -31,6 +32,7 @@ await attempt('setting', () => kopo.settings.get('minutes'))
 await attempt('secretSetting', () => kopo.settings.get('apiKey'))
 await attempt('secret', () => kopo.secrets.set('apiKey', 'sk-test').then(() => kopo.secrets.get('apiKey')))
 await attempt('secretRemove', () => kopo.secrets.remove('apiKey').then(() => kopo.secrets.get('apiKey')))
+await attempt('locale', () => kopo.locale.get())
 await attempt('notify', () => kopo.notifications.show('Timer', 'Done').then(() => 'ok'))
 await attempt('clipboard', () => kopo.clipboard.writeText('copied').then(() => kopo.clipboard.readText()))
 await attempt('fetchText', () => kopo.net.fetch(server + '/hello').then((response) => response.text()))
@@ -86,7 +88,7 @@ export function apiFixture(port: number, blockedPort: number): Fixture {
       id: apiId,
       name: 'API sample',
       version: '1.0.0',
-      kopoApi: '^1',
+      kopoApi: '^1.1',
       main: 'main.js',
       activation: ['onStartup'],
       permissions: [

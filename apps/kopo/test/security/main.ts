@@ -184,6 +184,7 @@ async function run(): Promise<void> {
     }),
     clipboardWatch,
     net: createNetProxy(sessionFetch),
+    locale: () => 'fr',
   })
 
   const host = createPluginHost({
@@ -212,7 +213,7 @@ async function run(): Promise<void> {
     check(
       'window.kopo is the only thing exposed, with the API v1 parts',
       probe.kopo ===
-        'actions,clipboard,events,net,notifications,secrets,settings,storage,timers,ui',
+        'actions,clipboard,events,locale,net,notifications,secrets,settings,storage,timers,ui',
       probe.kopo,
     )
     for (const name of ['fetchLocal', 'fetchExternal']) {
@@ -313,6 +314,7 @@ async function run(): Promise<void> {
     timeout: 'fired',
     interval: '3',
     openPanel: 'ok',
+    locale: 'fr',
   }
   for (const [name, value] of Object.entries(expected)) {
     check(`api: ${name}`, sample?.[name] === value, sample?.[name])
@@ -347,6 +349,11 @@ async function run(): Promise<void> {
   check(
     'setting changes reach the plugin',
     (await event('api setting')) === 'KOPO-EVENT api setting minutes=10',
+  )
+  host.localeChanged('en')
+  check(
+    'language changes reach the plugin',
+    (await event('api locale')) === 'KOPO-EVENT api locale en',
   )
   clipboardText = 'from another app'
   check(
