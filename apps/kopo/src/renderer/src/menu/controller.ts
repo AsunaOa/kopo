@@ -237,6 +237,9 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
   }
 
   function iconAt(point: Vec): number | undefined {
+    // The bubbles of the open group first: they sit above the icons.
+    const child = childAt(point)
+    if (child !== undefined) return -child - 1
     for (const [index, place] of layout.entries()) {
       if (!clickable(index)) continue
       if (Math.hypot(point.x - place.x, point.y - place.y) <= menuStyle.itemRadius + 2) return index
