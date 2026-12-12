@@ -389,3 +389,265 @@ kbd {
   background: var(--lilac);
   vertical-align: 0;
 }
+
+/* Plugins */
+
+.page-intro {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.page-intro p {
+  margin: 0;
+  flex: 1;
+  color: var(--muted);
+}
+
+.button.primary {
+  background: var(--lilac);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #a993ea;
+}
+
+.button.danger {
+  border-color: var(--alert);
+  color: #b0234b;
+}
+
+.button.danger:hover:not(:disabled) {
+  background: var(--alert-light);
+}
+
+.button.small {
+  padding: 2px 8px;
+  font-size: 12.5px;
+}
+
+.error p {
+  margin: 0;
+}
+
+.plugin-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card.plugin {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card.plugin.off {
+  background: var(--paper);
+}
+
+.card.plugin.off .plugin-head .plugin-icon {
+  opacity: 0.55;
+}
+
+.plugin-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.plugin-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.plugin-text p {
+  margin: 0;
+}
+
+.plugin-text p + p {
+  margin-top: 2px;
+}
+
+/* Same look as an icon of the arc menu: a light round button. */
+.plugin-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.plugin-icon img {
+  width: 62%;
+  height: 62%;
+}
+
+.tag {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1.5px solid var(--ink);
+  border-radius: 4px;
+  background: var(--lilac-light);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.small-title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.permissions {
+  padding-top: 8px;
+  border-top: 2px dashed var(--lilac-light);
+}
+
+.permissions p {
+  margin: 0 0 4px;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.check input {
+  appearance: none;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.check input:checked {
+  background: var(--lilac);
+  box-shadow: inset 0 0 0 3px var(--paper);
+}
+
+.plugin-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.plugin-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.menu-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+ol.menu-list {
+  counter-reset: pin;
+}
+
+.menu-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  border: var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+
+ol.menu-list .menu-line::before {
+  counter-increment: pin;
+  content: counter(pin);
+  width: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.menu-title {
+  flex: 1;
+  font-weight: 600;
+}
+
+.menu-title .row-description {
+  font-weight: 400;
+}
+
+.card > h2 + .row-description {
+  margin: 2px 0 10px;
+}
+
+.problem {
+  padding: 10px 0;
+}
+
+.problem p {
+  margin: 0 0 2px;
+}
+
+.problem .button {
+  margin-top: 6px;
+}
+
+/* Dialogs */
+
+.dialog {
+  width: min(460px, calc(100vw - 48px));
+  padding: 18px 20px;
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.dialog::backdrop {
+  background: rgb(42 33 64 / 45%);
+}
+
+.dialog h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+
+.dialog p {
+  margin: 0 0 8px;
+}
+
+.dialog .permissions {
+  margin: 10px 0;
+}
+
+.warning {
+  padding: 5px 8px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: var(--lilac-light);
+  font-weight: 600;
+}
+
+.dialog-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}

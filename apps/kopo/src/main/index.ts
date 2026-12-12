@@ -8,6 +8,7 @@ import { createArcMenuHost, type ArcMenuHost } from './arc-menu-host'
 import { createCompanion, type Companion } from './companion-window'
 import type { CoreEvents } from './core-events'
 import { createEventBus } from './event-bus'
+import { createHubPlugins, type HubPluginsSide } from './hub-plugins'
 import { createHubWindow, type HubWindow } from './hub-window'
 import { createInputService, type InputService } from './input'
 import { createKopoDriver, type KopoDriver } from './kopo-driver'
@@ -25,6 +26,7 @@ let arcMenu: ArcMenuHost | undefined
 let plugins: PluginSystem | undefined
 let shortcuts: Shortcuts | undefined
 let hub: HubWindow | undefined
+let hubPlugins: HubPluginsSide | undefined
 // Kept here so the tray icon is not garbage collected.
 let tray: KopoTray | undefined
 
@@ -117,6 +119,7 @@ if (!app.requestSingleInstanceLock()) {
       },
       onCapture: (capturing) => shortcuts?.suspend(capturing),
       title: () => t('hub.title'),
+      plugins: () => hubPlugins,
     })
     shortcuts = createShortcuts({
       menu: () => arcMenu?.toggle(),
@@ -126,7 +129,19 @@ if (!app.requestSingleInstanceLock()) {
     shortcuts.onStatus(() => hub?.refresh())
 
     tray = createTray(companion, t, { openHub: () => hub?.open(), quit: () => app.quit() })
-    plugins = startPluginSystem(companion, bus, () => locale.plugins)
+    plugins = startPluginSystem(
+      companion,
+      bus,
+      () => locale.plugins,
+      () => hub?.pluginsChanged(),
+    )
+    const system = plugins
+    hubPlugins = createHubPlugins({
+      host: system.host,
+      pluginsDir: system.pluginsDir,
+      pickFolder: () => hub?.pickFolder(t('plugins.installTitle')) ?? Promise.resolve(undefined),
+      forgetData: (id) => system.forgetData(id),
+    })
 
     // Every setting applies right away.
     settingsFile.onChange((next, previous) => {

@@ -1,10 +1,10 @@
-// The Hub's pages. Plugins (4.2) and AI (4.3) come later; the navigation
-// already lists them.
+// The Hub's pages. AI (4.3) comes later; the navigation already lists it.
 
 import type { MessageKey } from '../../../shared/i18n'
 import { kopoSizes, skinIds, type SkinSetting } from '../../../shared/settings'
 import { changeError, choice, row, section, toggle, type HubContext, type View } from './controls'
 import { h } from './dom'
+import { pluginsPage } from './plugins-page'
 import { shortcutField } from './shortcut-field'
 import { skinPreview } from './skin-preview'
 
@@ -12,9 +12,10 @@ export const pageIds = ['general', 'appearance', 'plugins', 'ai'] as const
 export type PageId = (typeof pageIds)[number]
 
 // Pages that exist in this version.
-export const readyPages: readonly PageId[] = ['general', 'appearance']
+export const readyPages: readonly PageId[] = ['general', 'appearance', 'plugins']
 
 export function buildPage(id: PageId, ctx: HubContext): View {
+  if (id === 'plugins') return pluginsPage(ctx)
   return id === 'appearance' ? appearance(ctx) : general(ctx)
 }
 

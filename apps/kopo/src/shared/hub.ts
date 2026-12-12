@@ -1,6 +1,7 @@
 // Shared between the main process, the Hub preload and the Hub renderer.
 
 import type { Locale } from './i18n'
+import type { PluginProblem } from './plugin-problem'
 import type { AppSettings, ChangeResult } from './settings'
 
 export const hubChannels = {
@@ -12,6 +13,12 @@ export const hubChannels = {
   capture: 'hub:capture',
   // Main to Hub: the state changed.
   state: 'hub:state',
+  // Hub to main (invoke): the HubPlugins.
+  getPlugins: 'hub:get-plugins',
+  // Hub to main (invoke): run a PluginCommand. Answers a PluginCommandResult.
+  pluginCommand: 'hub:plugin-command',
+  // Main to Hub: plugins changed; ask for them again.
+  pluginsChanged: 'hub:plugins-changed',
 } as const
 
 // ok: registered. off: no shortcut set. taken: another app holds it.
@@ -44,4 +51,66 @@ export interface HubBridge {
   change(key: string, value: unknown): Promise<HubChangeResult>
   setCapturing(capturing: boolean): void
   onState(handler: (state: HubState) => void): void
+  getPlugins(): Promise<HubPlugins>
+  runPluginCommand(command: PluginCommand): Promise<PluginCommandResult>
+  onPluginsChanged(handler: () => void): void
 }
+
+// The Plugins page.
+
+export interface HubPluginAction {
+  // "<plugin id>/<action id>", as in the arc menu.
+  key: string
+  title: string
+  // A data: URL.
+  icon: string
+}
+
+export interface HubPlugin {
+  id: string
+  name: string
+  version: string
+  author?: string
+  description?: string
+  builtIn: boolean
+  enabled: boolean
+  // Each permission the manifest declares, and whether the user granted it.
+  permissions: { name: string; granted: boolean }[]
+  actions: HubPluginAction[]
+}
+
+export interface HubPluginProblem {
+  // The folder's name inside its plugins folder.
+  folder: string
+  builtIn: boolean
+  problem: PluginProblem
+}
+
+export interface HubPlugins {
+  plugins: HubPlugin[]
+  problems: HubPluginProblem[]
+  // Arc menu entries shown first, in order.
+  pinned: string[]
+}
+
+export type PluginCommand =
+  // Enables a plugin with the permissions the user accepted.
+  | { type: 'enable'; id: string; granted: string[] }
+  | { type: 'disable'; id: string }
+  | { type: 'grant'; id: string; permission: string; granted: boolean }
+  // Asks for a folder, then installs it (disabled).
+  | { type: 'install' }
+  // Removes an installed plugin, with its data.
+  | { type: 'remove'; id: string }
+  // Deletes an installed folder that could not be loaded.
+  | { type: 'removeFolder'; folder: string }
+  | { type: 'pin'; keys: string[] }
+
+export type PluginCommandResult =
+  | { ok: true; installed?: string }
+  | {
+      ok: false
+      reason: 'invalid' | 'cancelled' | 'failed' | 'exists' | 'tooBig' | 'alreadyHere' | 'problem'
+      problem?: PluginProblem
+      id?: string
+    }
