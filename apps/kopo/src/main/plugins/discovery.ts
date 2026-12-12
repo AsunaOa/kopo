@@ -55,7 +55,8 @@ function filesOf(manifest: PluginManifest): string[] {
   return files
 }
 
-async function readPlugin(dir: string, builtIn: boolean): Promise<FoundPlugin> {
+// Reads and checks one plugin folder.
+export async function readPlugin(dir: string, builtIn: boolean): Promise<FoundPlugin> {
   let text: string
   try {
     text = await readFile(join(dir, manifestFile), 'utf8')
@@ -100,7 +101,7 @@ export async function discoverPlugins(sources: readonly PluginSource[]): Promise
   return found
 }
 
-// For logs. The Hub will show these in the user's language (4.2).
+// For logs. The Hub shows these in the user's language.
 export function describeProblem(problem: PluginProblem): string {
   switch (problem.kind) {
     case 'noManifest':
