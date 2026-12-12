@@ -116,6 +116,8 @@ let last = performance.now()
 let lastDrawn = 0
 
 function animate(now: number): void {
+  // Asked first, so an error in this frame cannot stop the next ones.
+  requestAnimationFrame(animate)
   const dt = (now - last) / 1000
   last = now
   // The window moves with Kopo, so its position tells how Kopo moves on screen.
@@ -149,7 +151,6 @@ function animate(now: number): void {
       menu.draw(ctx)
     })
   }
-  requestAnimationFrame(animate)
 }
 
 function setInteractive(value: boolean): void {

@@ -55,7 +55,8 @@ export function drawIcon(ctx: CanvasRenderingContext2D, { item, pose, isArrow }:
   ctx.fill()
   ctx.stroke()
   const image = item.image
-  if (image?.complete && image.naturalWidth > 0) {
+  // A folding icon gets smaller than the clip below can take.
+  if (image?.complete && image.naturalWidth > 0 && radius > 2) {
     // The plugin icon, inside the circle.
     const size = radius * 1.25
     ctx.save()

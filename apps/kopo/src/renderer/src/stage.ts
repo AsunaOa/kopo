@@ -53,7 +53,12 @@ export function createStage(canvas: HTMLCanvasElement = document.createElement('
       if (!ctx) return
       ctx.save()
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
-      draw(ctx)
+      // Same as skins: one bad frame must not stop the animation.
+      try {
+        draw(ctx)
+      } catch (error) {
+        console.error('Drawing failed:', error)
+      }
       ctx.restore()
     },
   }
