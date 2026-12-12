@@ -6,7 +6,7 @@ plugin is a folder with a manifest and some JavaScript. It can put actions in
 Kopo's arc menu, make Kopo talk, open small panels, keep data and settings, and
 use a few system features once the user allows it.
 
-This guide covers plugin API v1 (`kopoApi` `1.1.0`).
+This guide covers plugin API v1 (`kopoApi` `1.2.0`).
 
 - [Plugins reduce risk, they do not remove it](#plugins-reduce-risk-they-do-not-remove-it)
 - [How Kopo finds and runs plugins](#how-kopo-finds-and-runs-plugins)
@@ -307,8 +307,25 @@ storage with the main script, but not its variables. That is why the main
 script reads the count from storage each time instead of keeping it in a
 variable: it sees the reset.
 
-Restart Kopo and pick "Pet details". The panel closes on Escape or when you
-click elsewhere.
+Kopo shows every panel as one of its pixel speech bubbles: it adds a dark
+pixel outline with notched corners around your page, and a tail that points
+at Kopo. Your `body` is the inside of the bubble; it scrolls on its own if the
+content is taller. Keep the look close to Kopo's (flat colours, a dark
+outline, no shadows) so the panel feels part of it. Kopo also draws a small
+pixel cross in the top corner away from the tail, which closes the panel;
+leave about 24 pixels free there.
+
+A panel's size can be set on its action with `width` and `height` (API 1.2),
+in CSS pixels, kept between 200 x 150 and 800 x 800. Without them it is
+320 x 400. With `"frame": "none"` (API 1.2) Kopo draws no bubble and no
+background: the page sits straight on the desktop next to Kopo, so give what
+you draw its own outline or background. The cross is still there.
+
+Kopo stays where it is while a panel is open, so the panel stays next to it.
+
+Restart Kopo and pick "Pet details". The panel stays open while you work
+elsewhere. It closes on Escape, with its cross, or when you pick "Pet
+details" again.
 
 ### 9. Add a setting
 
@@ -430,13 +447,15 @@ shows the actions of enabled plugins, built-in plugins first, then by plugin
 id, in the order of the manifest. With no action from any plugin, the menu
 does not open.
 
-| Field   | Required         | Rules                                                                                                |
-| ------- | ---------------- | ---------------------------------------------------------------------------------------------------- |
-| `id`    | yes              | Starts with a letter, then letters, digits, `-` or `_`, at most 64 characters. Unique in the plugin. |
-| `title` | yes              | Shown next to the icon on hover. Not empty, at most 40 characters.                                   |
-| `icon`  | yes              | Path to a `.svg` or `.png`.                                                                          |
-| `kind`  | yes              | `instant` or `panel`.                                                                                |
-| `panel` | for `panel` only | Path to an `.html` page. Not allowed on an `instant` action.                                         |
+| Field             | Required         | Rules                                                                                                   |
+| ----------------- | ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `id`              | yes              | Starts with a letter, then letters, digits, `-` or `_`, at most 64 characters. Unique in the plugin.    |
+| `title`           | yes              | Shown next to the icon on hover. Not empty, at most 40 characters.                                      |
+| `icon`            | yes              | Path to a `.svg` or `.png`.                                                                             |
+| `kind`            | yes              | `instant` or `panel`.                                                                                   |
+| `panel`           | for `panel` only | Path to an `.html` page. Not allowed on an `instant` action.                                            |
+| `width`, `height` | no               | Panel actions only (API 1.2). Size of the panel opened from the menu, in CSS pixels. Default 320 x 400. |
+| `frame`           | no               | Panel actions only (API 1.2). `bubble` (default) or `none`, see [Add a panel](#8-add-a-panel).          |
 
 - `instant`: picking it calls the handler registered with
   `kopo.actions.onInvoke(id, ...)` in the main script.
@@ -617,7 +636,34 @@ Resolves once the panel page has loaded.
   panel is then kept between 200 x 150 and 800 x 800, and inside the screen.
   Default 320 x 400.
 - One panel is open at a time: opening one closes any other, from any plugin.
-- A panel closes on Escape or when it loses the focus.
+- A panel stays open until the user presses Escape, clicks its cross, or
+  picks its action again.
+- Permission: none.
+
+#### `kopo.ui.setStatus(text) → Promise<void>`
+
+Added in API 1.2. Shows a small pixel bubble above Kopo that stays until the
+plugin changes it, such as the time left on a timer. Call it again to change
+the text, or with `null` to take the bubble away.
+
+- `text`: a string of one line, not empty, at most 24 characters, or `null`.
+- A speech bubble (`kopo.ui.say`) shows over it for its time. It is hidden
+  while the arc menu is open.
+- It belongs to the page that set it (the main script or a panel) and goes
+  away when that page closes, for example when the plugin is turned off.
+- When several plugins set one, the last one is shown.
+- Permission: none.
+
+#### `kopo.ui.setActivity(activity) → Promise<void>`
+
+Added in API 1.2. Gives Kopo something to do for the plugin, until it is set
+back to `null`.
+
+- `activity`: `"waiting"` or `null`. While waiting, Kopo stays where it is
+  and does not doze off, looks focused, glances up at its status bubble now
+  and then, and taps its foot every few seconds.
+- Like the status, it belongs to the page that set it.
+- Throws `[invalid] The activity must be null or one of waiting.`
 - Permission: none.
 
 ### kopo.actions
@@ -931,13 +977,15 @@ translated manifest texts.
 
 ## Versions
 
-The plugin API follows semantic versioning. This Kopo supports API `1.1.0`.
+The plugin API follows semantic versioning. This Kopo supports API `1.2.0`.
 
-| Version                                            | Added                         |
-| -------------------------------------------------- | ----------------------------- |
-| 1.0                                                | everything else in this guide |
-| 1.1                                                | [`kopo.locale`](#kopolocale)  |
-| `kopoApi` says which versions a plugin works with: |
+| Version | Added                                                                                                                                                                      |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1.0     | everything else in this guide                                                                                                                                              |
+| 1.1     | [`kopo.locale`](#kopolocale)                                                                                                                                               |
+| 1.2     | panel `width`, `height` and `frame` on actions, [`kopo.ui.setStatus`](#kopouisetstatustext--promisevoid), [`kopo.ui.setActivity`](#kopouisetactivityactivity--promisevoid) |
+
+`kopoApi` says which versions a plugin works with:
 
 | Range                  | Accepts             |
 | ---------------------- | ------------------- |

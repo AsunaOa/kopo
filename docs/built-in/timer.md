@@ -8,12 +8,18 @@ and, if you want, a system notification.
 - **Quick timer** starts a timer of the length set in the Hub (25 minutes by
   default). If a timer is already running, Kopo says how much time is left
   instead.
-- **Timer** opens a panel with the time left, Pause or Resume, Stop, and a
-  new timer: 5, 10, 15, 25, 45 or 60 minutes, or any number of minutes from 1
-  to 600. Starting a new timer replaces the one running.
+- **Timer** opens a small kitchen timer next to Kopo, drawn in pixels in
+  one of its speech bubbles: four digits (mm:ss, up to 99:59) that you turn with +
+  and −, a start/pause button and a stop button. It starts on the length set
+  in the Hub. While a timer runs, the digits count down. It stays open while
+  you work elsewhere; close it with its ×, Escape, or by picking Timer again.
 
-When time is up, Kopo says so and looks surprised. A timer keeps running when
-the panel is closed, and after Kopo restarts. If it ended while Kopo was not
+While a timer runs, Kopo shows the time left in a small pixel bubble above
+its head and waits: it stays where it is, looks focused, glances up at the
+bubble and taps its foot now and then. Paused, the bubble says so and Kopo is
+free again. When time is up, Kopo says so and looks surprised.
+
+A timer keeps running when the panel is closed, and after Kopo restarts. If it ended while Kopo was not
 running, Kopo says so when it starts again.
 
 There is one timer at a time.
@@ -22,10 +28,10 @@ There is one timer at a time.
 
 In Kopo Hub, Plugins, Timer, Settings:
 
-| Setting                             | Default |                                     |
-| ----------------------------------- | ------- | ----------------------------------- |
-| Quick timer length (minutes)        | 25      | 1 to 600. Also filled in the panel. |
-| Show a notification when time is up | on      | The bubble is always shown.         |
+| Setting                             | Default |                                             |
+| ----------------------------------- | ------- | ------------------------------------------- |
+| Quick timer length (minutes)        | 25      | 1 to 99. Also the start value of the panel. |
+| Show a notification when time is up | on      | The bubble is always shown.                 |
 
 ## Permissions
 
@@ -34,8 +40,10 @@ In Kopo Hub, Plugins, Timer, Settings:
 
 ## How it works
 
-The plugin uses only the public plugin API. The timer is kept in the
+The plugin uses only the public plugin API (1.2: `kopo.ui.setStatus` and
+`kopo.ui.setActivity`). The timer is kept in the
 plugin's storage as its end time (or the time left, when paused). The main
-script starts with Kopo and checks it every second; the panel reads and
+script starts with Kopo and checks it four times a second, updating Kopo's
+status bubble and activity; the panel reads and
 changes the same value. The code is in `plugins/timer/`, with the timer logic
 in `src/timer.js` and its tests next to it.
