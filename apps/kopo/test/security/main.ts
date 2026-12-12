@@ -3,7 +3,8 @@
 // It loads test plugins through the real plugin host and checks that they
 // get no Node, no network, nothing outside their folder, and no call that
 // needs a permission they do not hold. A sample plugin then uses every part
-// of API v1, and a plugin is loaded and unloaded.
+// of API v1, a plugin is loaded and unloaded, and the built-in plugins from
+// the repository run their actions.
 
 import type { KopoExpression } from '@kopo/plugin-api/api'
 import { app, BrowserWindow, safeStorage } from 'electron'
@@ -397,6 +398,27 @@ async function run(): Promise<void> {
 
   host.stop()
   check('stopping the host closes every runtime', BrowserWindow.getAllWindows().length === 0)
+
+  // The built-in plugins from the repository, loaded as the app loads them.
+  const builtIn = createPluginHost({
+    sources: [{ dir: join(__dirname, '..', '..', '..', '..', '..', 'plugins'), builtIn: true }],
+    statePath,
+    preload: join(__dirname, '../preload/plugin.js'),
+    devTools: false,
+    api,
+    settings,
+    log: (message) => console.log(`      host: ${message}`),
+  })
+  await builtIn.start()
+  said.length = 0
+  await builtIn.runAction('kopo.hello/hello')
+  const hello = await waitFor(() => said[0])
+  check('hello-kopo says hello', hello === 'Hello!' || hello === 'Bonjour !', hello)
+  await builtIn.setSetting('kopo.hello', 'name', 'Ada')
+  await builtIn.runAction('kopo.hello/hello')
+  const named = await waitFor(() => said[1])
+  check('hello-kopo greets by name', named === 'Hello, Ada!' || named === 'Bonjour, Ada !', named)
+  builtIn.stop()
   clipboardWatch.stop()
   server.close()
   allowed.close()
