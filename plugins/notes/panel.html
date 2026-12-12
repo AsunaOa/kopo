@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="panel.css" />
+    <script type="module" src="panel.js"></script>
+  </head>
+  <body>
+    <section class="view list" id="list-view">
+      <header class="bar">
+        <h1 data-text="title"></h1>
+        <button type="button" class="tool" id="new" data-label="newNote">
+          <img src="img/plus.svg" alt="" />
+        </button>
+      </header>
+      <p class="empty" id="empty" data-text="empty" hidden></p>
+      <ul class="cards" id="cards"></ul>
+    </section>
+
+    <section class="view editor-view" id="editor-view" hidden>
+      <header class="bar">
+        <button type="button" class="tool" id="back" data-label="back">
+          <img src="img/back.svg" alt="" />
+        </button>
+        <span class="spacer"></span>
+        <button type="button" class="tool danger" id="remove" data-label="remove">
+          <img src="img/trash.svg" alt="" />
+          <span class="confirm" data-text="confirmRemove"></span>
+        </button>
+      </header>
+      <div class="editor" id="editor" contenteditable="true" spellcheck="true"></div>
+      <p class="error" id="error" role="alert" hidden></p>
+      <div class="toolbar" id="toolbar" role="toolbar">
+        <button type="button" class="tool" data-command="bold" data-label="bold">
+          <img src="img/bold.svg" alt="" />
+        </button>
+        <button type="button" class="tool" data-command="italic" data-label="italic">
+          <img src="img/italic.svg" alt="" />
+        </button>
+        <button type="button" class="tool" data-command="underline" data-label="underline">
+          <img src="img/underline.svg" alt="" />
+        </button>
+        <button type="button" class="tool" data-command="strikeThrough" data-label="strike">
+          <img src="img/strike.svg" alt="" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          data-command="hiliteColor"
+          data-value="#fff0a0"
+          data-label="highlight"
+        >
+          <img src="img/mark.svg" alt="" />
+        </button>
+        <button type="button" class="tool" data-command="insertUnorderedList" data-label="bullets">
+          <img src="img/list.svg" alt="" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          data-command="fontSize"
+          data-value="5"
+          data-label="bigger"
+        >
+          <img src="img/bigger.svg" alt="" />
+        </button>
+        <button
+          type="button"
+          class="tool"
+          data-command="fontSize"
+          data-value="2"
+          data-label="smaller"
+        >
+          <img src="img/smaller.svg" alt="" />
+        </button>
+        <button
+          type="button"
+          class="swatch"
+          data-command="foreColor"
+          data-value="#2a2140"
+          data-label="colorInk"
+          style="--swatch: #2a2140"
+        ></button>
+        <button
+          type="button"
+          class="swatch"
+          data-command="foreColor"
+          data-value="#e0446e"
+          data-label="colorPink"
+          style="--swatch: #e0446e"
+        ></button>
+        <button
+          type="button"
+          class="swatch"
+          data-command="foreColor"
+          data-value="#3a7bd5"
+          data-label="colorBlue"
+          style="--swatch: #3a7bd5"
+        ></button>
+        <button
+          type="button"
+          class="swatch"
+          data-command="foreColor"
+          data-value="#2f9e6a"
+          data-label="colorGreen"
+          style="--swatch: #2f9e6a"
+        ></button>
+        <button type="button" class="tool" data-command="removeFormat" data-label="clear">
+          <img src="img/clear.svg" alt="" />
+        </button>
+      </div>
+    </section>
+  </body>
+</html>

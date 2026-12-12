@@ -1,0 +1,50 @@
+{
+  "id": "kopo.notes",
+  "name": "Notes",
+  "version": "1.0.0",
+  "author": "Asuna",
+  "description": "Notes next to Kopo, kept on this computer. Kopo scribbles along while you write.",
+  "kopoApi": "^1.3",
+  "main": "main.js",
+  "permissions": [],
+  "contributes": {
+    "actions": [
+      { "id": "new", "title": "New note", "icon": "new.svg", "kind": "instant" },
+      {
+        "id": "list",
+        "title": "My notes",
+        "icon": "list.svg",
+        "kind": "panel",
+        "panel": "panel.html",
+        "width": 310,
+        "height": 390
+      },
+      {
+        "id": "notes",
+        "title": "Notes",
+        "icon": "icon.svg",
+        "kind": "group",
+        "items": ["new", "list"]
+      }
+    ],
+    "settings": [
+      {
+        "key": "textSize",
+        "type": "select",
+        "label": "Text size",
+        "options": [
+          { "value": "small", "label": "Small" },
+          { "value": "normal", "label": "Normal" },
+          { "value": "large", "label": "Large" }
+        ],
+        "default": "normal"
+      },
+      {
+        "key": "kopoReacts",
+        "type": "boolean",
+        "label": "Kopo writes along and says when a note is saved",
+        "default": true
+      }
+    ]
+  }
+}
