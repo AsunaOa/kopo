@@ -2,7 +2,7 @@
   "id": "kopo.hello",
   "name": "Hello Kopo",
   "version": "1.0.0",
-  "author": "Kopo contributors",
+  "author": "Asuna",
   "description": "Kopo says hello. A small example of a plugin.",
   "kopoApi": "^1.1",
   "main": "main.js",
