@@ -1,10 +1,12 @@
 // The speech bubble plugins show with kopo.ui.say, drawn as pixel art to sit
-// with the pixel skin: big square pixels, a dark outline, notched corners and
-// a stepped tail pointing at Kopo. Every bubble pixel is a whole number of
-// screen pixels, so it stays crisp at any screen scale. It takes no clicks.
+// with the pixel skin: big square pixels, a dark outline, notched corners, a
+// stepped tail pointing at Kopo, and text in the pixel font. Every pixel is a
+// whole number of screen pixels, so it stays crisp at any screen scale. It
+// takes no clicks.
 
 import { wrapText } from '../../shared/bubble'
 import type { Size, Vec } from '../../shared/geometry'
+import { canDrawPixelText, lineRows, pixelTextRuns, pixelTextWidth } from './pixel-font'
 
 export const bubbleStyle = {
   // CSS pixels per bubble pixel, the same as the pixel skin.
@@ -12,6 +14,9 @@ export const bubbleStyle = {
   fill: '#fbf8ff',
   outline: '#2a2140',
   text: '#2a2140',
+  // CSS pixels per font pixel of the pixel font.
+  fontPixel: 2,
+  // For text the pixel font cannot draw.
   font: '600 12px "Segoe UI", system-ui, sans-serif',
   lineHeight: 16,
   maxTextWidth: 200,
@@ -121,20 +126,23 @@ export function drawBubble(
 ): void {
   ctx.save()
   ctx.font = bubbleStyle.font
-  const lines = wrapText(
-    bubble.text,
-    bubbleStyle.maxTextWidth,
-    (line) => ctx.measureText(line).width,
-  )
+  // One bubble pixel and one font pixel are whole numbers of screen pixels.
+  const ratio = ctx.getTransform().a || 1
+  const size = Math.max(1, Math.round(bubbleStyle.cell * ratio))
+  const dot = Math.max(1, Math.round(bubbleStyle.fontPixel * ratio))
+  // The pixel font when it has every character, the system font otherwise.
+  const pixel = canDrawPixelText(bubble.text)
+  const measure = pixel
+    ? (line: string) => (pixelTextWidth(line) * dot) / ratio
+    : (line: string) => ctx.measureText(line).width
+  const lineHeight = pixel ? ((lineRows + 1) * dot) / ratio : bubbleStyle.lineHeight
+  const lines = wrapText(bubble.text, bubbleStyle.maxTextWidth, measure)
   if (lines.length === 0) {
     ctx.restore()
     return
   }
-  const textWidth = Math.max(...lines.map((line) => ctx.measureText(line).width))
-  const textHeight = lines.length * bubbleStyle.lineHeight
-  // One bubble pixel is a whole number of screen pixels.
-  const ratio = ctx.getTransform().a || 1
-  const size = Math.max(1, Math.round(bubbleStyle.cell * ratio))
+  const textWidth = Math.max(...lines.map(measure))
+  const textHeight = lines.length * lineHeight
   const layout = layoutBubble({ width: textWidth, height: textHeight }, head, canvas, size / ratio)
   const left = Math.round(layout.x * ratio)
   const top = Math.round(layout.y * ratio)
@@ -156,20 +164,29 @@ export function drawBubble(
     }
   })
 
-  // Text in CSS pixels again, centred in the box.
-  ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
   ctx.fillStyle = bubbleStyle.text
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  const centerX = (left + (layout.shape.columns * size) / 2) / ratio
-  const boxHeight = (layout.shape.rows * size) / ratio
-  const firstLine = top / ratio + (boxHeight - textHeight) / 2
-  lines.forEach((line, index) => {
-    ctx.fillText(
-      line,
-      Math.round(centerX),
-      Math.round(firstLine + bubbleStyle.lineHeight * (index + 0.5)),
-    )
-  })
+  const centerX = left + (layout.shape.columns * size) / 2
+  const firstLine = top + (layout.shape.rows * size - textHeight * ratio) / 2
+  if (pixel) {
+    // Screen pixels from here, each line centred.
+    lines.forEach((line, index) => {
+      const x0 = Math.round(centerX - (pixelTextWidth(line) * dot) / 2)
+      const y0 = Math.round(firstLine + index * lineHeight * ratio + dot / 2)
+      for (const [x, y, length] of pixelTextRuns(line)) {
+        ctx.fillRect(x0 + x * dot, y0 + y * dot, length * dot, dot)
+      }
+    })
+  } else {
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0)
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    lines.forEach((line, index) => {
+      ctx.fillText(
+        line,
+        Math.round(centerX / ratio),
+        Math.round(firstLine / ratio + lineHeight * (index + 0.5)),
+      )
+    })
+  }
   ctx.restore()
 }

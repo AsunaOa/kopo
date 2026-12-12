@@ -49,17 +49,24 @@ describe('layoutBubble', () => {
 })
 
 describe('drawBubble', () => {
-  it('draws whole screen pixels at a fractional scale', () => {
+  const head = { x: 180, y: 200 }
+  const canvas = { width: 360, height: 300 }
+
+  it('draws the bubble and the pixel text in whole screen pixels', () => {
     const { ctx, calls } = fakeContext()
     ctx.setTransform(1.25, 0, 0, 1.25, 0, 0)
-    drawBubble(ctx, showBubble('Bonjour !', 2000), { x: 180, y: 200 }, { width: 360, height: 300 })
+    drawBubble(ctx, showBubble('Bonjour !', 2000), head, canvas)
     const rects = calls.filter((call) => call.name === 'fillRect')
-    expect(rects.length).toBeGreaterThan(0)
+    expect(rects.length).toBeGreaterThan(20)
     for (const { args } of rects) {
       for (const value of args) expect(Number.isInteger(value)).toBe(true)
     }
-    expect(calls.some((call) => call.name === 'fillText' && call.args[0] === 'Bonjour !')).toBe(
-      true,
-    )
+    expect(calls.some((call) => call.name === 'fillText')).toBe(false)
+  })
+
+  it('falls back to the system font for characters the pixel font lacks', () => {
+    const { ctx, calls } = fakeContext()
+    drawBubble(ctx, showBubble('Hi 👋', 2000), head, canvas)
+    expect(calls.some((call) => call.name === 'fillText' && call.args[0] === 'Hi 👋')).toBe(true)
   })
 })
