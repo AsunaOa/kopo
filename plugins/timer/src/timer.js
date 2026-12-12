@@ -8,8 +8,7 @@
  * @typedef {Running | Paused | null} TimerState
  */
 
-export const minMinutes = 1
-export const maxMinutes = 600
+export const maxMinutes = 99
 const maxMs = maxMinutes * 60_000
 
 /**
@@ -129,16 +128,38 @@ export function spoken(ms) {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
 }
 
+// The panel shows and edits minutes and seconds as four digits, so a
+// timer is at most 99:59 there.
+export const maxPanelMs = (99 * 60 + 59) * 1000
+const digitLimits = [9, 9, 5, 9]
+
 /**
- * Minutes typed by the user, as milliseconds, or undefined when the text is
- * not a number of minutes between 1 and 600. Accepts "2,5" and "2.5".
- * @param {string} text
- * @returns {number | undefined}
+ * The four digits of mm:ss for a duration, seconds rounded up, capped at
+ * 99:59.
+ * @param {number} ms
+ * @returns {[number, number, number, number]}
  */
-export function minutesFromInput(text) {
-  const trimmed = text.trim().replace(',', '.')
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) return undefined
-  const minutes = Number(trimmed)
-  if (minutes < minMinutes || minutes > maxMinutes) return undefined
-  return Math.round(minutes * 60) * 1000
+export function digitsOf(ms) {
+  const total = Math.ceil(Math.min(Math.max(0, ms), maxPanelMs) / 1000)
+  const minutes = Math.floor(total / 60)
+  const seconds = total % 60
+  return [Math.floor(minutes / 10), minutes % 10, Math.floor(seconds / 10), seconds % 10]
+}
+
+/**
+ * The duration with one digit turned up or down by one. A digit goes round
+ * (9 then 0, 5 then 0 for the tens of seconds) without touching the others,
+ * like the wheels of a kitchen timer.
+ * @param {number} ms
+ * @param {number} index 0 to 3, left to right
+ * @param {1 | -1} step
+ */
+export function stepDigit(ms, index, step) {
+  const digits = digitsOf(ms)
+  const limit = digitLimits[index]
+  const digit = digits[index]
+  if (limit === undefined || digit === undefined) return ms
+  digits[index] = (digit + step + limit + 1) % (limit + 1)
+  const [m1, m2, s1, s2] = digits
+  return ((m1 * 10 + m2) * 60 + s1 * 10 + s2) * 1000
 }

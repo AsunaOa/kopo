@@ -6,25 +6,12 @@
     <script type="module" src="panel.js"></script>
   </head>
   <body>
-    <h1 data-text="title"></h1>
-    <section class="current" aria-live="polite">
-      <p class="clock" id="clock">0:00</p>
-      <p class="status" id="status"></p>
-      <div class="bar" aria-hidden="true"><div class="fill" id="fill"></div></div>
-      <div class="controls">
-        <button type="button" class="button" id="pause"></button>
-        <button type="button" class="button danger" id="stop" data-text="stop"></button>
+    <main class="timer" id="timer">
+      <div class="dial" id="dial" aria-live="polite"></div>
+      <div class="buttons">
+        <button type="button" class="round primary" id="play"><span class="icon"></span></button>
+        <button type="button" class="round" id="stop"><span class="icon stop"></span></button>
       </div>
-    </section>
-    <section class="new">
-      <h2 data-text="newTimer"></h2>
-      <div class="presets" id="presets"></div>
-      <div class="custom">
-        <label for="minutes" data-text="minutes"></label>
-        <input id="minutes" class="field" type="text" inputmode="decimal" autocomplete="off" />
-        <button type="button" class="button primary" id="start" data-text="start"></button>
-      </div>
-      <p class="error" id="error" role="alert" hidden></p>
-    </section>
+    </main>
   </body>
 </html>

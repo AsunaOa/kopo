@@ -1,63 +1,123 @@
-// Timer: the panel. It shows the timer kept in storage and changes it. The
-// main script watches the same value and says when the timer is done.
+// Timer: the panel, a small kitchen timer. Before a timer starts, + and -
+// turn each digit; play starts it. While it runs the digits count down and
+// play becomes pause. Stop ends it. The timer is kept in storage, where the
+// main script watches it and says when it is done.
 
-import {
-  clock,
-  minutesFromInput,
-  parseState,
-  pause,
-  remaining,
-  resume,
-  start,
-} from './src/timer.js'
+import { digitsOf, parseState, pause, remaining, resume, start, stepDigit } from './src/timer.js'
 import { pick } from './src/strings.js'
+import { digitPixels, digitRows } from './src/pixel-digits.js'
 
 const key = 'timer'
-const presets = [5, 10, 15, 25, 45, 60]
+// CSS pixels per pixel of the digits.
+const dot = 6
 
 /** @param {string} id */
 const byId = (id) => /** @type {HTMLElement} */ (document.getElementById(id))
-const clockText = byId('clock')
-const statusText = byId('status')
-const fill = byId('fill')
-const pauseButton = byId('pause')
-const minutesField = /** @type {HTMLInputElement} */ (byId('minutes'))
-const errorText = byId('error')
-const current = /** @type {HTMLElement} */ (document.querySelector('.current'))
+const timer = byId('timer')
+const dial = byId('dial')
+const play = byId('play')
+const stop = byId('stop')
 
 let language = await kopo.locale.get()
 /** @type {import('./src/timer.js').TimerState} */
 let state = parseState(await kopo.storage.get(key))
+// The time set with + and -, used when no timer runs.
+let draft = Number(await kopo.settings.get('minutes')) * 60_000
 
-/** @param {string} name @param {Record<string, string | number>} [params] */
-const t = (name, params) => pick(language, name, params)
+/** @param {string} name */
+const t = (name) => pick(language, name)
 
-function writeTexts() {
+/**
+ * Draws `text` in pixel digits on a canvas, crisp at any screen scale.
+ * @param {HTMLCanvasElement} canvas
+ * @param {string} text
+ */
+function paint(canvas, text) {
+  if (canvas.dataset['text'] === text) return
+  canvas.dataset['text'] = text
+  const { width, pixels } = digitPixels(text)
+  const ratio = window.devicePixelRatio || 1
+  const size = Math.max(1, Math.round(dot * ratio))
+  canvas.width = width * size
+  canvas.height = digitRows * size
+  canvas.style.width = `${canvas.width / ratio}px`
+  canvas.style.height = `${canvas.height / ratio}px`
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return
+  ctx.fillStyle = '#2a2140'
+  for (const [x, y] of pixels) ctx.fillRect(x * size, y * size, size, size)
+}
+
+/** @type {HTMLCanvasElement[]} */
+const digits = []
+/** @type {HTMLButtonElement[]} */
+const steps = []
+
+/**
+ * @param {string} label
+ * @param {'more' | 'less'} kind
+ * @param {number} index
+ */
+function stepButton(label, kind, index) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = `step ${kind}`
+  button.dataset['label'] = label
+  button.addEventListener('click', () => {
+    draft = stepDigit(draft, index, kind === 'more' ? 1 : -1)
+    draw()
+  })
+  steps.push(button)
+  return button
+}
+
+for (let index = 0; index < 4; index++) {
+  if (index === 2) {
+    const colon = document.createElement('canvas')
+    colon.className = 'digit'
+    paint(colon, ':')
+    dial.append(colon)
+  }
+  const wheel = document.createElement('div')
+  wheel.className = 'wheel'
+  const digit = document.createElement('canvas')
+  digit.className = 'digit'
+  digits.push(digit)
+  wheel.append(stepButton('more', 'more', index), digit, stepButton('less', 'less', index))
+  dial.append(wheel)
+}
+
+function writeLabels() {
   document.documentElement.lang = language
-  for (const element of document.querySelectorAll('[data-text]')) {
-    element.textContent = t(/** @type {HTMLElement} */ (element).dataset['text'] ?? '')
-  }
-  for (const button of document.querySelectorAll('[data-minutes]')) {
-    button.textContent = t('preset', {
-      minutes: /** @type {HTMLElement} */ (button).dataset['minutes'] ?? '',
-    })
-  }
-  draw()
+  const names = t('digits').split(', ')
+  steps.forEach((button, i) => {
+    const name = names[Math.floor(i / 2)] ?? ''
+    button.setAttribute('aria-label', `${t(button.dataset['label'] ?? '')} (${name})`)
+  })
+  stop.setAttribute('aria-label', t('stop'))
 }
 
 function draw() {
   const now = Date.now()
-  const left = remaining(state, now)
-  current.classList.toggle('idle', !state)
-  clockText.textContent = state ? clock(left) : clock(0)
-  statusText.textContent = !state
-    ? t('idle')
-    : state.status === 'running'
-      ? t('running')
-      : t('paused')
-  pauseButton.textContent = state?.status === 'paused' ? t('resume') : t('pause')
-  const done = state ? 1 - left / state.durationMs : 0
-  fill.style.width = `${Math.round(Math.min(1, Math.max(0, done)) * 100)}%`
+  const shown = state ? remaining(state, now) : draft
+  digitsOf(shown).forEach((value, index) => {
+    const canvas = digits[index]
+    if (canvas) paint(canvas, String(value))
+  })
+  dial.setAttribute(
+    'aria-label',
+    `${digitsOf(shown).slice(0, 2).join('')}:${digitsOf(shown).slice(2).join('')}`,
+  )
+  timer.classList.toggle('running', state?.status === 'running')
+  timer.classList.toggle('paused', state?.status === 'paused')
+  play.setAttribute(
+    'aria-label',
+    state?.status === 'running'
+      ? t('pause')
+      : state?.status === 'paused'
+        ? t('resume')
+        : t('start'),
+  )
 }
 
 /** @param {import('./src/timer.js').TimerState} next */
@@ -68,49 +128,24 @@ async function save(next) {
   draw()
 }
 
-/** @param {number} durationMs */
-async function startTimer(durationMs) {
-  errorText.hidden = true
-  await save(start(durationMs, Date.now()))
-}
-
-for (const minutes of presets) {
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.className = 'button'
-  button.dataset['minutes'] = String(minutes)
-  button.addEventListener('click', () => void startTimer(minutes * 60_000))
-  byId('presets').append(button)
-}
-
-byId('start').addEventListener('click', () => {
-  const durationMs = minutesFromInput(minutesField.value)
-  if (durationMs === undefined) {
-    errorText.textContent = t('invalidMinutes')
-    errorText.hidden = false
-    minutesField.focus()
-    return
-  }
-  void startTimer(durationMs)
-})
-minutesField.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') byId('start').click()
-})
-
-pauseButton.addEventListener('click', async () => {
+play.addEventListener('click', async () => {
   const latest = parseState(await kopo.storage.get(key))
   const now = Date.now()
-  await save(latest?.status === 'paused' ? resume(latest, now) : pause(latest, now))
+  if (latest?.status === 'running') await save(pause(latest, now))
+  else if (latest?.status === 'paused') await save(resume(latest, now))
+  else if (draft > 0) await save(start(draft, now))
 })
-byId('stop').addEventListener('click', () => void save(null))
+stop.addEventListener('click', () => void save(null))
 
 kopo.locale.onChange((tag) => {
   language = tag
-  writeTexts()
+  writeLabels()
+  draw()
 })
 
-minutesField.value = String(await kopo.settings.get('minutes'))
-writeTexts()
+writeLabels()
+draw()
+play.focus()
 
 // The clock ticks here; the stored timer is read again every second, since
 // the main script clears it when it is done.

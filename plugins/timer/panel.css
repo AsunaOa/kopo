@@ -1,21 +1,17 @@
-/* Same look as Kopo's menu and bubbles: flat colours, dark outline. */
+/* A small kitchen timer in Kopo's pixel style: digits that turn with + and
+   -, a start button and a stop button. Kopo frames the panel as a bubble. */
 
 :root {
   --ink: #2a2140;
-  --paper: #fbf8ff;
   --lilac: #b9a6f0;
   --lilac-light: #e6def9;
-  --muted: #5d5373;
-  --alert: #f0567f;
-  --alert-light: #ffe4ec;
-  --line: 2px solid var(--ink);
+  --px: 3px;
   color-scheme: light;
+  color: var(--ink);
   font:
-    14px/1.4 system-ui,
+    600 13px system-ui,
     'Segoe UI',
     sans-serif;
-  color: var(--ink);
-  background: var(--paper);
 }
 
 * {
@@ -23,149 +19,141 @@
 }
 
 body {
-  margin: 0;
-  padding: 14px 16px;
-  min-height: 100vh;
-  border: var(--line);
-}
-
-h1 {
-  margin: 0 0 8px;
-  font-size: 16px;
-}
-
-h2 {
-  margin: 0 0 8px;
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--muted);
-}
-
-p {
-  margin: 0;
-}
-
-.current {
-  padding: 12px;
-  border: var(--line);
-  border-radius: 10px;
-  background: #fff;
-  text-align: center;
-}
-
-.clock {
-  font-size: 44px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
-.status {
-  margin-top: 2px;
-  color: var(--muted);
-}
-
-.bar {
-  height: 10px;
-  margin: 10px 0;
-  border: var(--line);
-  border-radius: 5px;
-  background: var(--paper);
-  overflow: hidden;
-}
-
-.fill {
-  width: 0;
-  height: 100%;
-  background: var(--lilac);
-}
-
-.controls {
   display: flex;
+  align-items: center;
   justify-content: center;
-  gap: 8px;
+  padding: 6px 10px;
+  user-select: none;
 }
 
-.current.idle .bar,
-.current.idle .controls {
-  display: none;
+.timer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
-.new {
-  margin-top: 14px;
-}
-
-.presets {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-}
-
-.custom {
+.dial {
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-top: 10px;
 }
 
-.custom label {
-  font-weight: 600;
+.wheel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
 }
 
-button {
-  font: inherit;
-  color: inherit;
+.digit {
+  display: block;
+  image-rendering: pixelated;
 }
 
-.button {
-  padding: 5px 11px;
-  border: var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  font-weight: 600;
+/* The + and - over and under each digit. */
+.step {
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 0;
+  background: center / 9px 9px no-repeat;
   cursor: pointer;
 }
 
-.button:hover {
-  background: var(--lilac-light);
+.step.more {
+  background-image: url('img/plus.svg');
 }
 
-.button.primary {
+.step.less {
+  background-image: url('img/minus.svg');
+}
+
+.step:hover,
+.step:focus-visible {
+  outline: none;
+  background-color: var(--lilac-light);
+}
+
+.timer.running .step,
+.timer.paused .step {
+  visibility: hidden;
+}
+
+.buttons {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Round buttons drawn in pixels: a notched square, the corners cut twice. */
+.round {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: var(--px) solid var(--ink);
+  background: #fff;
+  cursor: pointer;
+  clip-path: polygon(
+    6px 0,
+    calc(100% - 6px) 0,
+    calc(100% - 6px) 3px,
+    calc(100% - 3px) 3px,
+    calc(100% - 3px) 6px,
+    100% 6px,
+    100% calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 6px),
+    calc(100% - 3px) calc(100% - 3px),
+    calc(100% - 6px) calc(100% - 3px),
+    calc(100% - 6px) 100%,
+    6px 100%,
+    6px calc(100% - 3px),
+    3px calc(100% - 3px),
+    3px calc(100% - 6px),
+    0 calc(100% - 6px),
+    0 6px,
+    3px 6px,
+    3px 3px,
+    6px 3px
+  );
+}
+
+.round.primary {
   background: var(--lilac);
 }
 
-.button.primary:hover {
+.round:hover,
+.round:focus-visible {
+  outline: none;
+  background: var(--lilac-light);
+}
+
+.round.primary:hover,
+.round.primary:focus-visible {
   background: #a993ea;
 }
 
-.button.danger {
-  border-color: var(--alert);
-  color: #b0234b;
+.round:active {
+  transform: translateY(var(--px));
 }
 
-.button.danger:hover {
-  background: var(--alert-light);
+.icon {
+  display: block;
+  width: 15px;
+  height: 21px;
+  margin-left: 3px;
+  background: url('img/play.svg') no-repeat;
 }
 
-.field {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: var(--line);
-  border-radius: 6px;
-  background: #fff;
-  font: inherit;
-  color: inherit;
-  text-align: right;
+.timer.running #play .icon {
+  margin-left: 0;
+  background-image: url('img/pause.svg');
 }
 
-:focus-visible {
-  outline: 3px solid var(--lilac);
-  outline-offset: 2px;
-}
-
-.error {
-  margin-top: 6px;
-  color: #b0234b;
+.icon.stop {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  background-image: url('img/stop.svg');
 }

@@ -1,8 +1,10 @@
 // Timer: the main script. It starts a quick timer from the arc menu, and
-// watches the timer kept in storage (started here or from the panel) to say
-// when it is done. It starts with Kopo, so a timer still runs after a restart.
+// watches the timer kept in storage (started here or from the panel): while
+// it runs, Kopo shows the time left in a small bubble and waits, tapping its
+// foot; when it is done, Kopo says so. It starts with Kopo, so a timer still
+// runs after a restart.
 
-import { isDone, parseState, remaining, sameState, spoken, start } from './src/timer.js'
+import { clock, isDone, parseState, remaining, sameState, spoken, start } from './src/timer.js'
 import { text } from './src/strings.js'
 
 const key = 'timer'
@@ -11,18 +13,48 @@ async function load() {
   return parseState(await kopo.storage.get(key))
 }
 
+// What Kopo shows now, so it is only sent when it changes.
+/** @type {string | null} */
+let shownStatus = null
+/** @type {'waiting' | null} */
+let shownActivity = null
+
+/**
+ * @param {string | null} status
+ * @param {'waiting' | null} activity
+ */
+async function show(status, activity) {
+  if (status !== shownStatus) {
+    shownStatus = status
+    await kopo.ui.setStatus(status)
+  }
+  if (activity !== shownActivity) {
+    shownActivity = activity
+    await kopo.ui.setActivity(activity)
+  }
+}
+
 let checking = false
 
 async function check() {
   if (checking) return
   checking = true
   try {
+    const now = Date.now()
     const state = await load()
-    if (!state || !isDone(state, Date.now())) return
-    // Read again: the panel may have changed the timer in the meantime.
-    if (!sameState(state, await load())) return
-    await kopo.storage.remove(key)
-    await finish(state.durationMs)
+    if (state && isDone(state, now)) {
+      // Read again: the panel may have changed the timer in the meantime.
+      if (!sameState(state, await load())) return
+      await kopo.storage.remove(key)
+      await show(null, null)
+      await finish(state.durationMs)
+    } else if (state?.status === 'running') {
+      await show(clock(remaining(state, now)), 'waiting')
+    } else if (state?.status === 'paused') {
+      await show(await text('pausedStatus', { time: clock(state.remainingMs) }), null)
+    } else {
+      await show(null, null)
+    }
   } finally {
     checking = false
   }
@@ -59,11 +91,13 @@ kopo.actions.onInvoke('quick', async () => {
   const durationMs = minutes * 60_000
   await kopo.storage.set(key, start(durationMs, now))
   await kopo.ui.say(await text('started', { time: spoken(durationMs) }))
-  await kopo.ui.setExpression('focused', 2000)
+  await check()
 })
 
+// Four times a second, so the bubble turns over close to each second. Only
+// changes reach the core.
 const run = () => {
   check().catch((error) => console.error(error))
 }
-kopo.timers.setInterval(run, 1000)
+kopo.timers.setInterval(run, 250)
 run()

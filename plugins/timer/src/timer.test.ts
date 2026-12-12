@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   clock,
+  digitsOf,
   isDone,
-  minutesFromInput,
   parseState,
   pause,
   remaining,
@@ -10,6 +10,7 @@ import {
   sameState,
   spoken,
   start,
+  stepDigit,
 } from './timer.js'
 
 const minute = 60_000
@@ -105,17 +106,20 @@ describe('spoken', () => {
   })
 })
 
-describe('minutesFromInput', () => {
-  it('reads whole and decimal minutes', () => {
-    expect(minutesFromInput('25')).toBe(25 * minute)
-    expect(minutesFromInput(' 2,5 ')).toBe(150_000)
-    expect(minutesFromInput('1.5')).toBe(90_000)
-    expect(minutesFromInput('600')).toBe(600 * minute)
+describe('panel digits', () => {
+  it('splits mm:ss into four digits, capped at 99:59', () => {
+    expect(digitsOf(25 * minute)).toEqual([2, 5, 0, 0])
+    expect(digitsOf(65_500)).toEqual([0, 1, 0, 6])
+    expect(digitsOf(200 * minute)).toEqual([9, 9, 5, 9])
+    expect(digitsOf(0)).toEqual([0, 0, 0, 0])
   })
 
-  it('refuses text, zero and values out of range', () => {
-    for (const text of ['', 'abc', '0', '0.5', '601', '-5', '1e3', '5 min']) {
-      expect(minutesFromInput(text), text).toBeUndefined()
-    }
+  it('turns one digit round without touching the others', () => {
+    expect(stepDigit(10 * minute, 0, 1)).toBe(20 * minute)
+    expect(stepDigit(10 * minute, 1, -1)).toBe(19 * minute)
+    expect(stepDigit(90 * minute, 0, 1)).toBe(0)
+    expect(stepDigit(50_000, 2, 1)).toBe(0)
+    expect(stepDigit(0, 3, -1)).toBe(9000)
+    expect(stepDigit(minute, 7, 1)).toBe(minute)
   })
 })
