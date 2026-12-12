@@ -48,6 +48,9 @@ export interface BehaviourState {
   // The arc menu is open. Kopo stands still so the icons stay under the
   // pointer, and does not doze off while the user looks at them.
   menuOpen: boolean
+  // A plugin keeps Kopo busy (kopo.ui.setActivity, a timer running, say). Kopo
+  // stays where it is and does not doze off, as with the menu open.
+  busy: boolean
 }
 
 export type BehaviourEvent =
@@ -64,6 +67,7 @@ export type BehaviourEvent =
   | { type: 'sleep' }
   | { type: 'wake' }
   | { type: 'menu'; open: boolean }
+  | { type: 'busy'; busy: boolean }
   | { type: 'workArea.changed'; workArea: Rect }
   | { type: 'size.changed'; size: Size }
 

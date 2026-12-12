@@ -36,6 +36,11 @@ export interface OpenPanelOptions {
   height?: number
 }
 
+// What Kopo is doing for a plugin (kopo.ui.setActivity, API 1.2).
+// `waiting`: Kopo stays where it is, looks focused, glances at its status
+// bubble and taps its foot now and then, as while a timer runs.
+export type KopoActivity = 'waiting'
+
 export interface KopoUi {
   // Shows a speech bubble next to Kopo.
   say(text: string, options?: SayOptions): Promise<void>
@@ -45,6 +50,13 @@ export interface KopoUi {
   // Opens a panel next to Kopo. `panelId` is the id of one of the plugin's
   // actions of kind "panel"; the panel shows that action's page.
   openPanel(panelId: string, options?: OpenPanelOptions): Promise<void>
+  // API 1.2. A small bubble that stays above Kopo, such as a countdown. One
+  // line, at most 24 characters; null takes it away. Speech bubbles show over
+  // it for their time.
+  setStatus(text: string | null): Promise<void>
+  // API 1.2. Gives Kopo something to do for the plugin until it is set back
+  // to null.
+  setActivity(activity: KopoActivity | null): Promise<void>
 }
 
 export interface ActionInvocation {

@@ -5,11 +5,13 @@ import {
   createAnimator,
   expressionFor,
   frameOf,
+  setActivity,
   setPointer,
   setPose,
   setScreenPosition,
   showExpression,
   squashKick,
+  waitingTap,
   type AnimatorState,
 } from './animator'
 import { approach, gazeTarget } from './gaze'
@@ -231,5 +233,34 @@ describe('showExpression', () => {
   it('replaces the previous one', () => {
     const first = showExpression(createAnimator('idle'), 'happy', 5)
     expect(frameOf(showExpression(run(first, 1), 'focused', 1)).expression).toBe('focused')
+  })
+})
+
+describe('waiting activity', () => {
+  const run = (state: AnimatorState, seconds: number): AnimatorState => {
+    let current = state
+    for (let t = 0; t < seconds; t += 1 / 60) current = advanceAnimator(current, 1 / 60)
+    return current
+  }
+
+  it('looks focused while standing, and goes back after', () => {
+    const waiting = setActivity(createAnimator('idle'), 'waiting')
+    expect(frameOf(waiting).expression).toBe('focused')
+    expect(frameOf(setPose(waiting, 'sleep', 1)).expression).toBe('sleepy')
+    expect(frameOf(setActivity(waiting, null)).expression).toBe('neutral')
+    const asked = showExpression(waiting, 'happy', 1)
+    expect(frameOf(asked).expression).toBe('happy')
+  })
+
+  it('taps its foot every few seconds while standing', () => {
+    const waiting = setActivity(createAnimator('idle'), 'waiting')
+    const before = run(waiting, 0.9)
+    expect(before.squash.velocity).toBeCloseTo(0, 5)
+    const tapped = run(waiting, 1.05)
+    expect(tapped.nextTap).toBeCloseTo(1 + waitingTap.every, 1)
+    const later = run(tapped, waitingTap.every)
+    expect(later.nextTap).toBeGreaterThan(tapped.nextTap)
+    const walking = run(setPose(setActivity(createAnimator('idle'), 'waiting'), 'walk', 1), 3)
+    expect(walking.nextTap).toBe(1)
   })
 })

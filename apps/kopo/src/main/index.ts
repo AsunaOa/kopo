@@ -21,6 +21,9 @@ import { createTray, type KopoTray } from './tray'
 
 let companion: Companion | undefined
 let driver: KopoDriver | undefined
+// Kopo stays put while a plugin keeps it busy or a panel is open next to it.
+let busyWithActivity = false
+let panelOpen = false
 let input: InputService | undefined
 let arcMenu: ArcMenuHost | undefined
 let plugins: PluginSystem | undefined
@@ -134,6 +137,15 @@ if (!app.requestSingleInstanceLock()) {
       bus,
       () => locale.plugins,
       () => hub?.pluginsChanged(),
+      (presence) => {
+        companion?.showPresence(presence)
+        busyWithActivity = presence.activity !== null
+        driver?.setBusy(busyWithActivity || panelOpen)
+      },
+      (open) => {
+        panelOpen = open
+        driver?.setBusy(busyWithActivity || panelOpen)
+      },
     )
     const system = plugins
     hubPlugins = createHubPlugins({

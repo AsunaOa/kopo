@@ -5,14 +5,12 @@
 // takes no clicks.
 
 import { wrapText } from '../../shared/bubble'
+import { bubbleStyle as pixelBubble } from '../../shared/bubble-style'
 import type { Size, Vec } from '../../shared/geometry'
 import { canDrawPixelText, lineRows, pixelTextRuns, pixelTextWidth } from './pixel-font'
 
 export const bubbleStyle = {
-  // CSS pixels per bubble pixel, the same as the pixel skin.
-  cell: 3,
-  fill: '#fbf8ff',
-  outline: '#2a2140',
+  ...pixelBubble,
   text: '#2a2140',
   // CSS pixels per font pixel of the pixel font.
   fontPixel: 2,

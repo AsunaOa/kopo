@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { MenuEntry } from '../../shared/companion'
 import { orderMenu } from '../../shared/pins'
 import { createJsonFile } from '../json-file'
-import type { Rect, Size } from '../../shared/geometry'
+import type { Size } from '../../shared/geometry'
 import {
   isPluginMethod,
   pluginChannels,
@@ -35,6 +35,7 @@ import {
   type PluginState,
 } from './plugin-state'
 import { pluginOrigin } from './plugin-url'
+import { tailWidth, type PanelFrame, type PanelPlacement } from './panel-frame'
 import { openPanelWindow, startRuntime, type PageOptions, type PluginPage } from './runtime'
 
 export interface PluginHostOptions {
@@ -49,11 +50,14 @@ export interface PluginHostOptions {
   // For setSetting (the Hub).
   settings?: SettingsStore
   // Where a panel of this size opens on screen.
-  placePanel?(size: Size): Rect
+  placePanel?(size: Size, style: PanelFrame['style']): PanelPlacement
   // The plugin actions changed (plugins started, enabled or unloaded).
   onMenuChanged?(entries: MenuEntry[]): void
   // Plugins were added, removed, enabled, disabled or pinned (for the Hub).
   onChanged?(): void
+  // A panel opened or the last one closed. Kopo stays put while one is open,
+  // so the panel's tail keeps pointing at it.
+  onPanelOpen?(open: boolean): void
   log?(message: string): void
   onConsole?(id: string, level: string, message: string): void
 }
@@ -293,12 +297,23 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     if (!entry || action?.kind !== 'panel') throw new Error(`${id} has no panel action ${actionId}`)
     if (!entry.access.enabled) throw new Error(`${id} is disabled`)
     for (const other of entries.values()) closePanel(other)
-    const size = panelSize(requested)
-    const bounds = options.placePanel?.(size) ?? { x: 100, y: 100, ...size }
-    const page = openPanelWindow(pageOptions(id, entry), action.panel, bounds)
+    // The size the plugin asked for, or the one its manifest gives the action.
+    const size = panelSize({
+      width: requested?.width ?? action.width,
+      height: requested?.height ?? action.height,
+    })
+    const style = action.frame ?? 'bubble'
+    const placement = options.placePanel?.(size, style) ?? {
+      bounds: { x: 100, y: 100, width: size.width + tailWidth, height: size.height },
+      frame: { style, side: 'left', tailY: 40 },
+    }
+    const page = openPanelWindow(pageOptions(id, entry), action.panel, placement)
     entry.panel = { actionId, page }
+    options.onPanelOpen?.(true)
     track(id, page, () => {
       if (entry.panel?.page === page) entry.panel = undefined
+      const anyOpen = [...entries.values()].some((other) => other.panel !== undefined)
+      if (!anyOpen) options.onPanelOpen?.(false)
     })
     await page.ready
   }
@@ -405,8 +420,12 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
       const actionId = key.slice(slash + 1)
       const action = entries.get(id)?.manifest.contributes.actions.find((a) => a.id === actionId)
       if (slash < 0 || !action) throw new Error(`No action ${key}`)
-      if (action.kind === 'panel') await openPanel(id, actionId)
-      else await invokeAction(id, actionId)
+      if (action.kind === 'panel') {
+        // Picking the action of the open panel again closes it.
+        const entry = entries.get(id)
+        if (entry?.panel?.actionId === actionId) closePanel(entry)
+        else await openPanel(id, actionId)
+      } else await invokeAction(id, actionId)
     },
     invokeAction,
     openPanel,

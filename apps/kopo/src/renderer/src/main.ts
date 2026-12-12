@@ -17,6 +17,7 @@ import {
   setPointer,
   setPose,
   setScreenPosition,
+  setActivity,
   showExpression,
   type AnimatorState,
 } from './animation/animator'
@@ -54,6 +55,9 @@ let pointer: Vec | undefined
 // Where the arc menu may draw. The whole window until the main process says.
 // The speech bubble a plugin asked for, if any.
 let bubble: Bubble | undefined
+// The status bubble a plugin keeps on Kopo (ui.setStatus). A speech bubble
+// shows over it for its time.
+let status: Bubble | undefined
 let menuArea: Rect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
 
 const menu = createArcMenu({
@@ -137,20 +141,28 @@ function animate(now: number): void {
   aimGaze()
   animator = advanceAnimator(animator, dt)
   bubble = stepBubble(bubble, dt)
+  if (status) status = { ...status, shownFor: status.shownFor + dt }
   // Icons unfold and fold, so the shapes that take clicks change under a
   // still pointer.
   if (pointer) updateInteractive(pointer.x, pointer.y)
   // Asleep, Kopo barely moves: about 20 frames per second is plenty.
-  if (animator.mode !== 'sleep' || menu.phase() !== 'closed' || bubble || now - lastDrawn > 50) {
+  if (
+    animator.mode !== 'sleep' ||
+    menu.phase() !== 'closed' ||
+    bubble ||
+    status ||
+    now - lastDrawn > 50
+  ) {
     lastDrawn = now
     stage.clear()
     stage.draw(skin, frameOf(animator), feet().x, feet().y, scale)
     stage.paint((ctx) => {
       // The menu takes the space above Kopo while it is open.
-      if (bubble && menu.phase() === 'closed') {
+      const shown = bubble ?? status
+      if (shown && menu.phase() === 'closed') {
         drawBubble(
           ctx,
-          bubble,
+          shown,
           { x: feet().x, y: feet().y - kopoSize().height },
           {
             width: window.innerWidth,
@@ -184,8 +196,18 @@ function updatePointer(x: number, y: number): void {
 }
 
 // Kopo looks at the hovered icon, otherwise at the pointer.
+// While waiting, Kopo glances up at its status bubble now and then.
+const glance = { every: 6, for: 2.2 } as const
+
 function aimGaze(): void {
-  const target = menu.highlighted() ?? pointer
+  const glancing =
+    animator.activity === 'waiting' &&
+    status !== undefined &&
+    bubble === undefined &&
+    menu.phase() === 'closed' &&
+    animator.time % glance.every < glance.for
+  const statusPoint = { x: feet().x, y: feet().y - kopoSize().height - 24 }
+  const target = menu.highlighted() ?? (glancing ? statusPoint : pointer)
   const from = eyes()
   animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }
@@ -291,6 +313,13 @@ bridge.onMenuArea((area) => {
 bridge.onMenuEntries((entries) => menu.setItems(menuItemsFrom(entries)))
 bridge.onSay(({ text, durationMs }) => {
   bubble = showBubble(text, durationMs)
+})
+bridge.onPresence((presence) => {
+  animator = setActivity(animator, presence.activity)
+  if (!presence.status) status = undefined
+  // The same bubble with new text: it does not fade in again each second.
+  else if (status) status = { ...status, text: presence.status }
+  else status = { text: presence.status, left: Infinity, shownFor: 0 }
 })
 bridge.onExpression(({ expression, durationMs }) => {
   animator = showExpression(animator, expression, durationMs / 1000)

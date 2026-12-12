@@ -398,6 +398,30 @@ describe('arc menu', () => {
   })
 })
 
+describe('busy', () => {
+  const busy: BehaviourEvent = { type: 'busy', busy: true }
+  const free: BehaviourEvent = { type: 'busy', busy: false }
+
+  it('stays put and awake while a plugin keeps Kopo busy', () => {
+    const state = send(walking(500, 1, restless), busy, restless)
+    const later = run(state, 120, restless)
+    expect(later.mode).toBe('idle')
+    expect(later.position.x).toBeCloseTo(state.position.x, 0)
+  })
+
+  it('walks and dozes off again once free', () => {
+    const state = run(send(standing(), busy), 120)
+    expect(state.mode).toBe('idle')
+    expect(run(send(state, free), 60.1).mode).toBe('sleep')
+    const restlessFree = run(
+      send(run(send(standing(restless), busy, restless), 5, restless), free, restless),
+      5,
+      restless,
+    )
+    expect(restlessFree.mode).toBe('walk')
+  })
+})
+
 describe('work area and size', () => {
   it('falls when the floor drops away', () => {
     const changed = send(standing(), {

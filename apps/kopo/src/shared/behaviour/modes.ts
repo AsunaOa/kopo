@@ -56,7 +56,7 @@ export const modes: { [M in Mode]: ModeBehaviour } = {
       const grounded = keepOnGround(state, config)
       if (grounded.mode !== state.mode) return grounded
       if (shouldSleep(grounded, config)) return enterMode(grounded, 'sleep', config)
-      if (grounded.menuOpen) return enterMode(grounded, 'idle', config)
+      if (staysPut(grounded)) return enterMode(grounded, 'idle', config)
       const walked = bounceOffWalls({
         ...grounded,
         position: {
@@ -167,13 +167,18 @@ function updateReaction(
   return grounded
 }
 
+// The menu is open or a plugin keeps Kopo busy: no walking, no dozing off.
+function staysPut(state: BehaviourState): boolean {
+  return state.menuOpen || state.busy
+}
+
 function shouldSleep(state: BehaviourState, config: BehaviourConfig): boolean {
-  return state.sleepRequested || (!state.menuOpen && state.inactiveFor >= config.sleepAfter)
+  return state.sleepRequested || (!staysPut(state) && state.inactiveFor >= config.sleepAfter)
 }
 
 function chooseNext(state: BehaviourState, config: BehaviourConfig): BehaviourState {
   const [roll, next] = random(state)
-  const walk = roll < config.walkChance && !state.menuOpen
+  const walk = roll < config.walkChance && !staysPut(state)
   return enterMode(next, walk ? 'walk' : 'idle', config)
 }
 

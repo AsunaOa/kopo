@@ -20,6 +20,14 @@ export interface PanelAction {
   kind: 'panel'
   // Path inside the plugin folder, .html.
   panel: string
+  // API 1.2. Size of the panel in CSS pixels when opened from the menu,
+  // 320 x 400 when left out.
+  width?: number
+  height?: number
+  // API 1.2. "bubble" (the default): Kopo draws the panel as one of its
+  // speech bubbles. "none": no frame and no background, the page is drawn
+  // straight over the desktop next to Kopo.
+  frame?: 'bubble' | 'none'
 }
 
 export type ActionContribution = InstantAction | PanelAction

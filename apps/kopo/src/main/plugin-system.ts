@@ -9,9 +9,10 @@ import type { Companion } from './companion-window'
 import type { CoreBus } from './core-events'
 import { startPluginEvents } from './plugin-events'
 import { createElectronPluginApi } from './plugins/api/electron'
+import type { Presence } from './plugins/api/presence'
 import type { SecretStore } from './plugins/api/secrets'
 import { createPluginHost, type PluginHost } from './plugins/host'
-import { panelBounds } from './plugins/panel-bounds'
+import { placePanelFrame } from './plugins/panel-frame'
 
 export interface PluginSystem {
   host: PluginHost
@@ -38,10 +39,14 @@ export function startPluginSystem(
   locale: () => string,
   // Plugins were added, removed, enabled or pinned.
   onChanged?: () => void,
+  // A plugin's status bubble or activity on Kopo changed.
+  onPresence?: (presence: Presence) => void,
+  // A plugin panel opened, or the last one closed.
+  onPanelOpen?: (open: boolean) => void,
 ): PluginSystem {
   const userData = app.getPath('userData')
   const pluginsDir = join(userData, 'plugins')
-  const api = createElectronPluginApi(userData, companion, locale)
+  const api = createElectronPluginApi(userData, companion, locale, onPresence)
   const host = createPluginHost({
     sources: [
       { dir: builtInPluginsDir(), builtIn: true },
@@ -52,7 +57,7 @@ export function startPluginSystem(
     devTools: !app.isPackaged,
     api: api.api,
     settings: api.settings,
-    placePanel(size) {
+    placePanel(size, style) {
       // Kopo's feet are the bottom centre of the companion window.
       const bounds = companion.window.getBounds()
       const kopo = {
@@ -60,10 +65,11 @@ export function startPluginSystem(
         y: bounds.y + bounds.height - kopoSize.height,
         ...kopoSize,
       }
-      return panelBounds(kopo, size, screen.getDisplayMatching(bounds).workArea)
+      return placePanelFrame(kopo, size, screen.getDisplayMatching(bounds).workArea, style)
     },
     onMenuChanged: (entries) => companion.showMenuEntries(entries),
     onChanged,
+    onPanelOpen,
   })
   host.start().catch((error: unknown) => console.error('Plugins did not start:', error))
   const stopEvents = startPluginEvents({

@@ -158,6 +158,8 @@ async function run(): Promise<void> {
   const api = createPluginApi({
     say: (_caller, text) => said.push(text),
     setExpression: (expression) => expressions.push(expression),
+    setStatus: () => {},
+    setActivity: () => {},
     notify: (title, body) => notified.push(`${title}/${body}`),
     clipboard: {
       readText: () => Promise.resolve(clipboardText),
@@ -194,7 +196,10 @@ async function run(): Promise<void> {
     devTools: false,
     api,
     settings,
-    placePanel: (size) => ({ x: 100, y: 100, ...size }),
+    placePanel: (size) => ({
+      bounds: { x: 100, y: 100, ...size },
+      frame: { style: 'bubble', side: 'left', tailY: 40 },
+    }),
     log: (message) => console.log(`      host: ${message}`),
     onConsole: (id, level, message) => {
       messages.push(message)

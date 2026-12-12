@@ -2,7 +2,7 @@
 // broker has agreed; handlers check the arguments and do the work through
 // `deps`, so they can be tested without Electron.
 
-import type { KopoExpression } from '@kopo/plugin-api/api'
+import type { KopoActivity, KopoExpression } from '@kopo/plugin-api/api'
 import type { PluginManifest } from '@kopo/plugin-api/manifest'
 import { bubbleDuration, bubbleLimits } from '../../../shared/bubble'
 import type { PluginMessage, PluginMethod } from '../../../shared/plugin-calls'
@@ -28,6 +28,8 @@ export type CallHandler = (caller: Caller, args: unknown[]) => unknown
 export interface ApiDeps {
   say(caller: Caller, text: string, durationMs: number): void
   setExpression(expression: KopoExpression, durationMs: number): void
+  setStatus(caller: Caller, text: string | null): void
+  setActivity(caller: Caller, activity: KopoActivity | null): void
   notify(title: string, body: string | undefined): void
   clipboard: { readText(): Promise<string>; writeText(text: string): Promise<void> }
   storageFor(id: string): PluginStorage
@@ -53,6 +55,10 @@ const expressions: readonly KopoExpression[] = [
   'focused',
 ]
 
+const activities: readonly KopoActivity[] = ['waiting']
+
+export const statusLimits = { maxLength: 24 } as const
+
 export const expressionLimits = { defaultMs: 2000, minMs: 100, maxMs: 10000 } as const
 
 export function createPluginApi(deps: ApiDeps): PluginApi {
@@ -77,6 +83,18 @@ export function createPluginApi(deps: ApiDeps): PluginApi {
         optionalNumber(ms, 'ms', expressionLimits.minMs, expressionLimits.maxMs) ??
         expressionLimits.defaultMs
       deps.setExpression(expression as KopoExpression, durationMs)
+    },
+    'ui.setStatus'(caller, [value]) {
+      if (value === null) return deps.setStatus(caller, null)
+      const status = text(value, 'The status', statusLimits.maxLength)
+      if (/[\r\n]/.test(status)) throw invalid('The status must be one line.')
+      deps.setStatus(caller, status)
+    },
+    'ui.setActivity'(caller, [activity]) {
+      if (activity !== null && !activities.includes(activity as KopoActivity)) {
+        throw invalid(`The activity must be null or one of ${activities.join(', ')}.`)
+      }
+      deps.setActivity(caller, activity as KopoActivity | null)
     },
     'locale.get': () => deps.locale(),
     'storage.get': (caller, [key]) => deps.storageFor(caller.id).get(key),

@@ -164,6 +164,8 @@ const kopo: KopoApi = {
     say: (text, options) => call('ui.say', text, options),
     setExpression: (expression, ms) => call('ui.setExpression', expression, ms),
     openPanel: (panelId, options) => call('ui.openPanel', panelId, options),
+    setStatus: (text) => call('ui.setStatus', text),
+    setActivity: (activity) => call('ui.setActivity', activity),
   },
   actions: {
     onInvoke(actionId, handler) {

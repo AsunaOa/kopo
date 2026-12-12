@@ -60,6 +60,8 @@ function setUp() {
   const deps = {
     say: vi.fn(),
     setExpression: vi.fn(),
+    setStatus: vi.fn(),
+    setActivity: vi.fn(),
     notify: vi.fn(),
     clipboard: {
       readText: vi.fn(() => Promise.resolve(clipboardText)),
@@ -126,6 +128,27 @@ describe('API v1 handlers', () => {
     expect(deps.setExpression).toHaveBeenLastCalledWith('focused', 500)
     expect(await code(call('ui.setExpression', 'angry'))).toBe('invalid')
     expect(await code(call('ui.setExpression', 'happy', 60000))).toBe('invalid')
+  })
+
+  it('ui.setStatus takes one short line or null', async () => {
+    const { call, deps } = setUp()
+    await call('ui.setStatus', '24:59')
+    expect(deps.setStatus).toHaveBeenLastCalledWith(expect.anything(), '24:59')
+    await call('ui.setStatus', null)
+    expect(deps.setStatus).toHaveBeenLastCalledWith(expect.anything(), null)
+    expect(await code(call('ui.setStatus', ''))).toBe('invalid')
+    expect(await code(call('ui.setStatus', 'x'.repeat(25)))).toBe('invalid')
+    expect(await code(call('ui.setStatus', 'a\nb'))).toBe('invalid')
+    expect(await code(call('ui.setStatus', 5))).toBe('invalid')
+  })
+
+  it('ui.setActivity takes a known activity or null', async () => {
+    const { call, deps } = setUp()
+    await call('ui.setActivity', 'waiting')
+    expect(deps.setActivity).toHaveBeenLastCalledWith(expect.anything(), 'waiting')
+    await call('ui.setActivity', null)
+    expect(deps.setActivity).toHaveBeenLastCalledWith(expect.anything(), null)
+    expect(await code(call('ui.setActivity', 'dancing'))).toBe('invalid')
   })
 
   it('locale.get gives the language tag', async () => {

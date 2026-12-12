@@ -227,7 +227,16 @@ describe('validateManifest: id and version', () => {
 
 describe('validateManifest: kopoApi', () => {
   it('accepts supported ranges', () => {
-    for (const kopoApi of ['^1', '^1.1', '~1.1', '1.x', '1', '>=1.0.0 <2.0.0', '^1 || ^2']) {
+    for (const kopoApi of [
+      '^1',
+      '^1.1',
+      '~1.2',
+      '^1.2',
+      '1.x',
+      '1',
+      '>=1.0.0 <2.0.0',
+      '^1 || ^2',
+    ]) {
       expect(brief({ ...minimal(), kopoApi }), kopoApi).toEqual([])
     }
   })
@@ -235,21 +244,21 @@ describe('validateManifest: kopoApi', () => {
   it('refuses ranges outside the subset', () => {
     for (const kopoApi of ['*', 'latest', '>= 1', '1.0.0 - 2.0.0', '^1.0.0-beta']) {
       expect(errorsOf({ ...minimal(), kopoApi }), kopoApi).toEqual([
-        { path: 'kopoApi', code: 'kopoApi.syntax', params: { range: kopoApi, supported: '1.1.0' } },
+        { path: 'kopoApi', code: 'kopoApi.syntax', params: { range: kopoApi, supported: '1.2.0' } },
       ])
     }
   })
 
   it('refuses a newer major version and says which version Kopo supports', () => {
     expect(errorsOf({ ...minimal(), kopoApi: '^2' })).toEqual([
-      { path: 'kopoApi', code: 'kopoApi.newerMajor', params: { range: '^2', supported: '1.1.0' } },
+      { path: 'kopoApi', code: 'kopoApi.newerMajor', params: { range: '^2', supported: '1.2.0' } },
     ])
   })
 
   it('refuses a newer minor version or an older major', () => {
-    expect(brief({ ...minimal(), kopoApi: '^1.2' })).toEqual(['kopoApi kopoApi.unsupported'])
+    expect(brief({ ...minimal(), kopoApi: '^1.3' })).toEqual(['kopoApi kopoApi.unsupported'])
     // ~1.0 means 1.0.x only.
-    expect(brief({ ...minimal(), kopoApi: '~1.0' })).toEqual(['kopoApi kopoApi.unsupported'])
+    expect(brief({ ...minimal(), kopoApi: '~1.1' })).toEqual(['kopoApi kopoApi.unsupported'])
     expect(brief({ ...minimal(), kopoApi: '^0.9' })).toEqual(['kopoApi kopoApi.unsupported'])
   })
 
@@ -276,6 +285,31 @@ describe('validateManifest: file paths', () => {
       expect(brief({ ...minimal(), main }), main).toEqual([`main ${code}`])
     }
     expect(brief({ ...minimal(), main: 'dist/main.js' })).toEqual([])
+  })
+
+  it('takes a size for panels only', () => {
+    const actions = [
+      {
+        id: 'a',
+        title: 'A',
+        icon: 'icon.svg',
+        kind: 'panel',
+        panel: 'p.html',
+        width: 260,
+        height: 150,
+      },
+      { id: 'b', title: 'B', icon: 'icon.svg', kind: 'instant', width: 260 },
+      { id: 'c', title: 'C', icon: 'icon.svg', kind: 'panel', panel: 'p.html', height: 'tall' },
+      { id: 'd', title: 'D', icon: 'icon.svg', kind: 'panel', panel: 'p.html', frame: 'glass' },
+      { id: 'e', title: 'E', icon: 'icon.svg', kind: 'panel', panel: 'p.html', frame: 'none' },
+    ]
+    expect(brief({ ...minimal(), contributes: { actions } })).toEqual([
+      'contributes.actions[1].width field.notAllowed',
+      'contributes.actions[2].height expected.number',
+      'contributes.actions[3].frame value.notAllowed',
+    ])
+    const ok = validateManifest({ ...minimal(), contributes: { actions: [actions[0]] } })
+    expect(ok.ok && ok.manifest.contributes.actions[0]).toMatchObject({ width: 260, height: 150 })
   })
 
   it('keeps icons and panels inside the plugin folder', () => {

@@ -8,6 +8,7 @@ import { createClipboardWatch } from './clipboard-watch'
 import { createPluginApi, type PluginApi } from './handlers'
 import { createJsonFile } from '../../json-file'
 import { createNetProxy } from './net'
+import { createPresenceTracker, type Presence } from './presence'
 import { createSecretStore, type SecretStore } from './secrets'
 import { sessionFetch } from './session-fetch'
 import { createSettingsStore, type SettingsStore } from './settings'
@@ -26,7 +27,10 @@ export function createElectronPluginApi(
   userData: string,
   companion: Companion,
   locale: () => string,
+  // The status bubble or activity on Kopo changed.
+  onPresence: (presence: Presence) => void = () => {},
 ): ElectronPluginApi {
+  const presence = createPresenceTracker(onPresence)
   const dataDir = (id: string) => join(userData, 'plugin-data', id)
   const storages = new Map<string, PluginStorage>()
   const settings = createSettingsStore((id) => createJsonFile(join(dataDir(id), 'settings.json')))
@@ -41,6 +45,8 @@ export function createElectronPluginApi(
   const api = createPluginApi({
     say: (_caller, text, durationMs) => companion.say(text, durationMs),
     setExpression: (expression, durationMs) => companion.showExpression({ expression, durationMs }),
+    setStatus: (caller, text) => presence.setStatus(caller.page.id, text),
+    setActivity: (caller, activity) => presence.setActivity(caller.page.id, activity),
     notify(title, body) {
       if (Notification.isSupported()) new Notification({ title, body }).show()
     },
@@ -64,7 +70,13 @@ export function createElectronPluginApi(
   })
 
   return {
-    api,
+    api: {
+      ...api,
+      pageClosed(pageId) {
+        api.pageClosed(pageId)
+        presence.pageClosed(pageId)
+      },
+    },
     settings,
     secrets,
     async forget(id) {

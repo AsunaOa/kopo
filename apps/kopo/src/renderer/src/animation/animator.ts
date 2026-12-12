@@ -3,6 +3,7 @@
 // smoothed gaze, an expression and Kopo's motion on screen.
 // Pure, so it can be tested without a canvas.
 
+import type { KopoActivity } from '@kopo/plugin-api/api'
 import type { KopoExpression, KopoMode, SkinFrame } from '@kopo/plugin-api'
 import type { Vec } from '../../../shared/geometry'
 import { approach, gazeTarget } from './gaze'
@@ -25,7 +26,14 @@ export interface AnimatorState {
   motion: Vec
   // An expression a plugin asked for, shown until `time` reaches `until`.
   shown: { expression: KopoExpression; until: number } | undefined
+  // What a plugin has Kopo doing (ui.setActivity), and when the next foot
+  // tap of `waiting` comes.
+  activity: KopoActivity | null
+  nextTap: number
 }
+
+// While waiting, standing: a small tap of the foot every few seconds.
+export const waitingTap = { every: 2.6, kick: 0.9 } as const
 
 // Underdamped on purpose: Kopo wobbles a little after a landing.
 const jelly = { stiffness: 260, damping: 11 }
@@ -49,7 +57,14 @@ export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): Ani
     lastScreen: undefined,
     motion: { x: 0, y: 0 },
     shown: undefined,
+    activity: null,
+    nextTap: 0,
   }
+}
+
+export function setActivity(state: AnimatorState, activity: KopoActivity | null): AnimatorState {
+  if (activity === state.activity) return state
+  return { ...state, activity, nextTap: state.time + 1 }
 }
 
 export function setPose(state: AnimatorState, mode: KopoMode, facing: -1 | 1): AnimatorState {
@@ -90,12 +105,21 @@ export function setPointer(state: AnimatorState, pointer: Vec | undefined): Anim
 
 export function advanceAnimator(state: AnimatorState, dt: number): AnimatorState {
   const step = Number.isFinite(dt) && dt > 0 ? dt : 0
+  const time = state.time + step
+  const tap = state.activity === 'waiting' && state.mode === 'idle' && time >= state.nextTap
+  const kick = tap ? waitingTap.kick : 0
   return {
     ...state,
-    time: state.time + step,
+    nextTap: tap ? time + waitingTap.every : state.nextTap,
+    time,
     modeTime: state.modeTime + step,
     gaze: approach(state.gaze, gazeTarget(state.mode, state.facing, state.pointer), step, gazeRate),
-    squash: stepSpring(state.squash, squashTarget(state.mode), step, jelly),
+    squash: stepSpring(
+      { ...state.squash, velocity: state.squash.velocity + kick },
+      squashTarget(state.mode),
+      step,
+      jelly,
+    ),
     lastScreen: state.screen,
     motion: approach(state.motion, rawMotion(state, step), step, motionRate),
   }
@@ -117,7 +141,9 @@ export function frameOf(state: AnimatorState): SkinFrame {
     expression:
       state.shown && state.time < state.shown.until && state.mode !== 'sleep'
         ? state.shown.expression
-        : expressionFor(state.mode, state.modeTime),
+        : state.activity === 'waiting' && state.mode === 'idle'
+          ? 'focused'
+          : expressionFor(state.mode, state.modeTime),
     squash: Math.min(0.35, Math.max(-0.3, state.squash.value)),
     motion: state.motion,
     time: state.time,

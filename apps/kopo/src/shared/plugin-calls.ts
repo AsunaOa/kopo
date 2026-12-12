@@ -18,6 +18,8 @@ export const pluginMethods = [
   'ui.say',
   'ui.setExpression',
   'ui.openPanel',
+  'ui.setStatus',
+  'ui.setActivity',
   'storage.get',
   'storage.set',
   'storage.remove',

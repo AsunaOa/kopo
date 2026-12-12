@@ -29,6 +29,8 @@ export interface KopoDriver {
   setMenuOpen(open: boolean): void
   // Off: Kopo no longer starts walking on its own (the "walks" setting).
   setWalks(walks: boolean): void
+  // A plugin keeps Kopo busy: it stays put and awake.
+  setBusy(busy: boolean): void
   stop(): void
 }
 
@@ -147,6 +149,9 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     },
     setMenuOpen(open) {
       if (open !== state.menuOpen) feed({ type: 'menu', open })
+    },
+    setBusy(busy) {
+      if (busy !== state.busy) feed({ type: 'busy', busy })
     },
     setWalks(walks) {
       config = walks ? defaultBehaviourConfig : { ...defaultBehaviourConfig, walkChance: 0 }

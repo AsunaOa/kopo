@@ -1,6 +1,6 @@
 // Shared between the main process, the companion preload and the companion renderer.
 
-import type { KopoExpression } from '@kopo/plugin-api/api'
+import type { KopoActivity, KopoExpression } from '@kopo/plugin-api/api'
 import type { Facing, Mode } from './behaviour'
 import type { Rect, Size } from './geometry'
 import type { Locale } from './i18n'
@@ -40,6 +40,7 @@ export const companionChannels = {
   runAction: 'companion:run-action',
   say: 'companion:say',
   expression: 'companion:expression',
+  presence: 'companion:presence',
   settings: 'companion:settings',
 } as const
 
@@ -62,6 +63,12 @@ export interface MenuEntry {
 export interface SpeechBubble {
   text: string
   durationMs: number
+}
+
+// What plugins keep showing on Kopo (kopo.ui.setStatus, setActivity).
+export interface CompanionPresence {
+  status: string | null
+  activity: KopoActivity | null
 }
 
 export interface ExpressionRequest {
@@ -111,5 +118,6 @@ export interface CompanionBridge {
   runAction(key: string): void
   onSay(handler: (bubble: SpeechBubble) => void): void
   onExpression(handler: (request: ExpressionRequest) => void): void
+  onPresence(handler: (presence: CompanionPresence) => void): void
   onSettings(handler: (settings: CompanionSettings) => void): void
 }

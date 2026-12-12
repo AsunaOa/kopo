@@ -5,6 +5,7 @@
 import { BrowserWindow, protocol, session, type Session, type WebContents } from 'electron'
 import { readFile, realpath } from 'node:fs/promises'
 import { sep } from 'node:path'
+import { closeBox, panelFrameCss, type PanelPlacement } from './panel-frame'
 import {
   contentType,
   isAllowedRequest,
@@ -161,12 +162,13 @@ export function startRuntime(options: PageOptions): PluginPage {
 }
 
 // A panel: a small frameless window next to Kopo with one of the plugin's
-// pages. It takes the focus (the user came to type in it) and closes on
-// Escape or when the user clicks elsewhere.
+// pages, framed as a pixel bubble whose tail points at Kopo (panel-frame.ts).
+// It takes the focus (the user came to type in it) and stays open until the
+// user presses Escape, clicks the frame's cross or picks its action again.
 export function openPanelWindow(
   options: PageOptions,
   panel: string,
-  bounds: Electron.Rectangle,
+  { bounds, frame }: PanelPlacement,
 ): PluginPage {
   const path = panel
     .split('/')
@@ -182,13 +184,34 @@ export function openPanelWindow(
     maximizable: false,
     fullscreenable: false,
     alwaysOnTop: true,
-    backgroundColor: '#fbf8ff',
+    // The window is see-through around the bubble's corners and tail.
+    transparent: true,
+    backgroundColor: '#00000000',
+    hasShadow: false,
   })
   const { window: win, webContents: contents } = page
   win.setAlwaysOnTop(true, 'pop-up-menu')
-  win.once('ready-to-show', () => {
+  // The frame goes in before the page is shown, so it never shows unframed.
+  // Stylesheets added this way are not subject to the page's security policy.
+  let framed = false
+  let painted = false
+  const showWhenReady = (): void => {
+    if (!framed || !painted || win.isDestroyed()) return
     win.show()
     win.focus()
+  }
+  contents.on('dom-ready', () => {
+    contents
+      .insertCSS(panelFrameCss(frame, bounds.width))
+      .catch((error: unknown) => console.error('Panel frame:', error))
+      .finally(() => {
+        framed = true
+        showWhenReady()
+      })
+  })
+  win.once('ready-to-show', () => {
+    painted = true
+    showWhenReady()
   })
   contents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && input.key === 'Escape') {
@@ -196,9 +219,19 @@ export function openPanelWindow(
       page.close()
     }
   })
-  win.on('blur', () => {
-    // DevTools take the focus while they are open; keep the panel then.
-    if (!contents.isDevToolsOpened()) page.close()
+  // The panel stays open while the user works elsewhere. The pixel cross of
+  // the frame closes it; the click never reaches the page.
+  const close = closeBox(frame, bounds.width)
+  contents.on('before-mouse-event', (event, mouse) => {
+    if (mouse.type !== 'mouseDown' && mouse.type !== 'mouseUp') return
+    const inside =
+      mouse.x >= close.x &&
+      mouse.x < close.x + close.width &&
+      mouse.y >= close.y &&
+      mouse.y < close.y + close.height
+    if (!inside) return
+    event.preventDefault()
+    if (mouse.type === 'mouseUp') page.close()
   })
   return page
 }
