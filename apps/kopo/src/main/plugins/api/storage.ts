@@ -4,7 +4,7 @@
 import type { Json } from '@kopo/plugin-api/api'
 import { isJson, key as checkKey } from './args'
 import { ApiError, invalid } from './errors'
-import type { JsonFile } from './json-file'
+import type { JsonFile } from '../../json-file'
 
 export interface StorageLimits {
   // Size of one value once written as JSON, in characters.

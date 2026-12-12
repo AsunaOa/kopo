@@ -4,7 +4,7 @@
 
 import { key as checkKey, text } from './args'
 import { ApiError } from './errors'
-import type { JsonFile } from './json-file'
+import type { JsonFile } from '../../json-file'
 
 export interface Cipher {
   available(): boolean

@@ -4,7 +4,7 @@
 import type { SettingValue } from '@kopo/plugin-api/api'
 import type { PluginManifest, SettingContribution } from '@kopo/plugin-api/manifest'
 import { invalid } from './errors'
-import type { JsonFile } from './json-file'
+import type { JsonFile } from '../../json-file'
 
 type ValueSetting = Exclude<SettingContribution, { type: 'secret' }>
 
