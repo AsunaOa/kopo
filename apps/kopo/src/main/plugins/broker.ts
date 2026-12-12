@@ -13,6 +13,7 @@ export function requiredPermission(method: PluginMethod, args: readonly unknown[
     case 'notifications.show':
       return { ok: true, permission: 'notifications' }
     case 'clipboard.readText':
+    case 'clipboard.watch':
       return { ok: true, permission: 'clipboard.read' }
     case 'clipboard.writeText':
       return { ok: true, permission: 'clipboard.write' }

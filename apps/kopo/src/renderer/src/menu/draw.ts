@@ -54,7 +54,19 @@ export function drawIcon(ctx: CanvasRenderingContext2D, { item, pose, isArrow }:
   ctx.arc(0, 0, radius, 0, Math.PI * 2)
   ctx.fill()
   ctx.stroke()
-  drawGlyph(ctx, item.glyph, radius * 1.05, menuStyle.glyph)
+  const image = item.image
+  if (image?.complete && image.naturalWidth > 0) {
+    // The plugin icon, inside the circle.
+    const size = radius * 1.25
+    ctx.save()
+    ctx.beginPath()
+    ctx.arc(0, 0, radius - 1, 0, Math.PI * 2)
+    ctx.clip()
+    ctx.drawImage(image, -size / 2, -size / 2, size, size)
+    ctx.restore()
+  } else if (item.glyph) {
+    drawGlyph(ctx, item.glyph, radius * 1.05, menuStyle.glyph)
+  }
   ctx.restore()
 }
 

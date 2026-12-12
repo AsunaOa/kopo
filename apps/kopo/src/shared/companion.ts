@@ -1,5 +1,6 @@
 // Shared between the main process, the companion preload and the companion renderer.
 
+import type { KopoExpression } from '@kopo/plugin-api/api'
 import type { Facing, Mode } from './behaviour'
 import type { Rect, Size } from './geometry'
 
@@ -33,6 +34,10 @@ export const companionChannels = {
   closeMenu: 'companion:close-menu',
   menuArea: 'companion:menu-area',
   menuKey: 'companion:menu-key',
+  menuEntries: 'companion:menu-entries',
+  runAction: 'companion:run-action',
+  say: 'companion:say',
+  expression: 'companion:expression',
 } as const
 
 // Why the main process asks the renderer to close the arc menu.
@@ -42,6 +47,24 @@ export type MenuCloseCommand = 'escape' | 'outside'
 // shortcut; the others only while a menu opened from the keyboard is shown.
 export const menuKeys = ['toggle', 'left', 'right', 'up', 'down', 'enter'] as const
 export type MenuKey = (typeof menuKeys)[number]
+
+// A plugin action in the arc menu. `key` is "<plugin id>/<action id>".
+export interface MenuEntry {
+  key: string
+  title: string
+  // A data: URL of the icon, so the companion never loads plugin files.
+  icon: string
+}
+
+export interface SpeechBubble {
+  text: string
+  durationMs: number
+}
+
+export interface ExpressionRequest {
+  expression: KopoExpression
+  durationMs: number
+}
 
 // What the preload exposes to the companion renderer as `window.kopoCompanion`.
 export interface CompanionBridge {
@@ -70,4 +93,10 @@ export interface CompanionBridge {
   // Where the arc menu may draw icons, in window coordinates: the work area
   // clipped to the window. Sent when it changes.
   onMenuArea(handler: (area: Rect) => void): void
+  // The plugin actions the arc menu shows, in order.
+  onMenuEntries(handler: (entries: MenuEntry[]) => void): void
+  // The user picked a plugin action in the arc menu.
+  runAction(key: string): void
+  onSay(handler: (bubble: SpeechBubble) => void): void
+  onExpression(handler: (request: ExpressionRequest) => void): void
 }

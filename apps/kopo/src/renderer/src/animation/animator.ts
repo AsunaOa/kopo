@@ -23,6 +23,8 @@ export interface AnimatorState {
   lastScreen: Vec | undefined
   // Smoothed velocity on screen, px/s.
   motion: Vec
+  // An expression a plugin asked for, shown until `time` reaches `until`.
+  shown: { expression: KopoExpression; until: number } | undefined
 }
 
 // Underdamped on purpose: Kopo wobbles a little after a landing.
@@ -46,6 +48,7 @@ export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): Ani
     screen: undefined,
     lastScreen: undefined,
     motion: { x: 0, y: 0 },
+    shown: undefined,
   }
 }
 
@@ -64,6 +67,16 @@ export function setPose(state: AnimatorState, mode: KopoMode, facing: -1 | 1): A
 // One small hop while the user types.
 export function bounce(state: AnimatorState): AnimatorState {
   return { ...state, squash: { ...state.squash, velocity: state.squash.velocity + 1.6 } }
+}
+
+// Shows an expression for a while (ui.setExpression). Asleep, Kopo keeps its
+// sleepy face.
+export function showExpression(
+  state: AnimatorState,
+  expression: KopoExpression,
+  seconds: number,
+): AnimatorState {
+  return { ...state, shown: { expression, until: state.time + Math.max(0, seconds) } }
 }
 
 // Where Kopo is on screen, in CSS pixels. Called once per frame before advancing.
@@ -101,15 +114,17 @@ export function frameOf(state: AnimatorState): SkinFrame {
     mode: state.mode,
     facing: state.facing,
     gaze: state.gaze,
-    expression: expressionFor(state.mode, state.modeTime),
+    expression:
+      state.shown && state.time < state.shown.until && state.mode !== 'sleep'
+        ? state.shown.expression
+        : expressionFor(state.mode, state.modeTime),
     squash: Math.min(0.35, Math.max(-0.3, state.squash.value)),
     motion: state.motion,
     time: state.time,
   }
 }
 
-// The expression follows the mode. Plugins will be able to set one for a
-// while later on (ui.setExpression).
+// The expression follows the mode, unless a plugin asked for one.
 export function expressionFor(mode: KopoMode, modeTime: number): KopoExpression {
   switch (mode) {
     case 'sleep':

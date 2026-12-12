@@ -4,9 +4,12 @@ import {
   companionChannels,
   type CompanionBridge,
   type CompanionPose,
+  type ExpressionRequest,
+  type MenuEntry,
   menuKeys,
   type MenuCloseCommand,
   type MenuKey,
+  type SpeechBubble,
 } from '../shared/companion'
 import type { Rect } from '../shared/geometry'
 
@@ -59,6 +62,22 @@ const bridge: CompanionBridge = {
     ipcRenderer.on(companionChannels.menuArea, (_event, area: unknown) => {
       if (isRect(area)) handler(area)
     })
+  },
+  onMenuEntries(handler) {
+    ipcRenderer.on(companionChannels.menuEntries, (_event, entries: unknown) => {
+      if (Array.isArray(entries)) handler(entries as MenuEntry[])
+    })
+  },
+  runAction(key) {
+    ipcRenderer.send(companionChannels.runAction, key)
+  },
+  onSay(handler) {
+    ipcRenderer.on(companionChannels.say, (_event, bubble: SpeechBubble) => handler(bubble))
+  },
+  onExpression(handler) {
+    ipcRenderer.on(companionChannels.expression, (_event, request: ExpressionRequest) =>
+      handler(request),
+    )
   },
 }
 

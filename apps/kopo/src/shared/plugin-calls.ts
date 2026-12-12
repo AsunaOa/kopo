@@ -1,14 +1,17 @@
-// What goes between a plugin's runtime (its preload) and the core. Every
-// `window.kopo` function that asks the core for something is one call: a
-// method name and a list of arguments. The core answers with a CallResult.
+// What goes between a plugin's pages (its runtime and panels, through their
+// preload) and the core. Every `window.kopo` function that asks the core for
+// something is one call: a method name and a list of arguments. The core
+// answers with a CallResult, and pushes events on its own channel.
 
-import type { KopoErrorCode } from '@kopo/plugin-api/api'
+import type { KopoErrorCode, KopoEventMap } from '@kopo/plugin-api/api'
 
 export const pluginChannels = {
-  // Runtime to core: ipcRenderer.invoke(call, method, args).
+  // Page to core: ipcRenderer.invoke(call, method, args).
   call: 'kopo-plugin:call',
   // Core to runtime: the user picked one of the plugin's instant actions.
   action: 'kopo-plugin:action',
+  // Core to page: a PluginMessage.
+  event: 'kopo-plugin:event',
 } as const
 
 export const pluginMethods = [
@@ -25,7 +28,12 @@ export const pluginMethods = [
   'notifications.show',
   'clipboard.readText',
   'clipboard.writeText',
+  // clipboard.onChange: start and stop receiving clipboard.changed messages.
+  'clipboard.watch',
+  'clipboard.unwatch',
   'net.fetch',
+  // The body of a response net.fetch returned, whole or in chunks.
+  'net.body',
 ] as const
 
 export type PluginMethod = (typeof pluginMethods)[number]
@@ -45,3 +53,21 @@ export function isPluginMethod(value: unknown): value is PluginMethod {
 export function errorMessage(error: CallError): string {
   return `[${error.code}] ${error.message}`
 }
+
+export type PluginEventName = keyof KopoEventMap
+
+// What net.fetch answers before the body is read.
+export interface ResponseHead {
+  id: string
+  ok: boolean
+  status: number
+  statusText: string
+  url: string
+  headers: Record<string, string>
+}
+
+export type PluginMessage =
+  | { type: 'event'; name: PluginEventName; payload: KopoEventMap[PluginEventName] }
+  | { type: 'settings.changed'; key: string; value: boolean | number | string }
+  | { type: 'clipboard.changed'; text: string }
+  | { type: 'net.chunk'; id: string; chunk: string }

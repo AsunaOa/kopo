@@ -8,6 +8,7 @@ import {
   setPointer,
   setPose,
   setScreenPosition,
+  showExpression,
   squashKick,
   type AnimatorState,
 } from './animator'
@@ -211,5 +212,24 @@ describe('animator', () => {
     expect(first.gaze.y).toBeLessThan(0)
     expect(first.gaze.y).toBeGreaterThan(-0.5)
     expect(run(watching, 2).gaze.y).toBeCloseTo(-1, 2)
+  })
+})
+
+describe('showExpression', () => {
+  it('shows a plugin expression for a while, then goes back to the mode', () => {
+    const shown = showExpression(createAnimator('idle'), 'happy', 2)
+    expect(frameOf(shown).expression).toBe('happy')
+    expect(frameOf(run(shown, 1.9)).expression).toBe('happy')
+    expect(frameOf(run(shown, 2.1)).expression).toBe(expressionFor('idle', 2.1))
+  })
+
+  it('keeps the sleepy face while Kopo sleeps', () => {
+    const asleep = showExpression(createAnimator('sleep'), 'surprised', 5)
+    expect(frameOf(asleep).expression).toBe(expressionFor('sleep', 0))
+  })
+
+  it('replaces the previous one', () => {
+    const first = showExpression(createAnimator('idle'), 'happy', 5)
+    expect(frameOf(showExpression(run(first, 1), 'focused', 1)).expression).toBe('focused')
   })
 })

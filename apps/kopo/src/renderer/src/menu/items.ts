@@ -1,25 +1,42 @@
-// What the arc menu shows. Stand-ins until plugin actions exist: each one only
-// closes the menu and makes Kopo hop. Eight of them, so the second page and
-// the arrow can be tried.
+// What the arc menu shows: the actions of the enabled plugins, with their own
+// icons, and the arrow to the next page.
 
-import type { MessageKey } from '../../../shared/i18n'
+import type { MenuEntry } from '../../../shared/companion'
 import type { Glyph } from './glyphs'
 
 export interface MenuItem {
+  // "<plugin id>/<action id>", or the arrow's own id.
   id: string
-  label: MessageKey
-  glyph: Glyph
+  // Shown when the icon is highlighted. Plugin titles come as they are:
+  // plugins ship their own strings.
+  label: string
+  glyph?: Glyph
+  image?: HTMLImageElement
 }
 
-export const dummyItems: readonly MenuItem[] = [
-  { id: 'dummy.timer', label: 'arc.dummy.timer', glyph: 'clock' },
-  { id: 'dummy.notes', label: 'arc.dummy.notes', glyph: 'lines' },
-  { id: 'dummy.clipboard', label: 'arc.dummy.clipboard', glyph: 'clipboard' },
-  { id: 'dummy.chat', label: 'arc.dummy.chat', glyph: 'bubble' },
-  { id: 'dummy.hello', label: 'arc.dummy.hello', glyph: 'star' },
-  { id: 'dummy.music', label: 'arc.dummy.music', glyph: 'note' },
-  { id: 'dummy.weather', label: 'arc.dummy.weather', glyph: 'sun' },
-  { id: 'dummy.favourites', label: 'arc.dummy.favourites', glyph: 'heart' },
-]
+// The arrow's label is translated where it is drawn.
+export const nextPageItem: MenuItem = { id: 'kopo.next-page', label: '', glyph: 'arrow' }
 
-export const nextPageItem: MenuItem = { id: 'kopo.next-page', label: 'arc.next', glyph: 'arrow' }
+const images = new Map<string, HTMLImageElement>()
+
+function imageFor(url: string): HTMLImageElement | undefined {
+  if (!url) return undefined
+  let image = images.get(url)
+  if (!image) {
+    image = new Image()
+    image.src = url
+    images.set(url, image)
+  }
+  return image
+}
+
+export function menuItemsFrom(entries: readonly MenuEntry[]): MenuItem[] {
+  // Icons of actions that are gone can go too.
+  const used = new Set(entries.map((entry) => entry.icon))
+  for (const url of images.keys()) if (!used.has(url)) images.delete(url)
+  return entries.map((entry) => ({
+    id: entry.key,
+    label: entry.title,
+    image: imageFor(entry.icon),
+  }))
+}

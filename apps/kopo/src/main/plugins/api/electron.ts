@@ -1,0 +1,56 @@
+// API v1 wired to Electron and to files under userData.
+
+import { clipboard, Notification, safeStorage } from 'electron'
+import { join } from 'node:path'
+import type { Companion } from '../../companion-window'
+import { createClipboardWatch } from './clipboard-watch'
+import { createPluginApi, type PluginApi } from './handlers'
+import { createJsonFile } from './json-file'
+import { createNetProxy } from './net'
+import { createSecretStore } from './secrets'
+import { sessionFetch } from './session-fetch'
+import { createSettingsStore, type SettingsStore } from './settings'
+import { createPluginStorage, type PluginStorage } from './storage'
+
+export interface ElectronPluginApi {
+  api: PluginApi
+  settings: SettingsStore
+  stop(): void
+}
+
+export function createElectronPluginApi(userData: string, companion: Companion): ElectronPluginApi {
+  const dataDir = (id: string) => join(userData, 'plugin-data', id)
+  const storages = new Map<string, PluginStorage>()
+  const settings = createSettingsStore((id) => createJsonFile(join(dataDir(id), 'settings.json')))
+  const clipboardWatch = createClipboardWatch({ readText: () => clipboard.readText() })
+
+  const api = createPluginApi({
+    say: (_caller, text, durationMs) => companion.say(text, durationMs),
+    setExpression: (expression, durationMs) => companion.showExpression({ expression, durationMs }),
+    notify(title, body) {
+      if (Notification.isSupported()) new Notification({ title, body }).show()
+    },
+    clipboard: {
+      readText: () => clipboard.readText(),
+      writeText: (text) => clipboard.writeText(text),
+    },
+    storageFor(id) {
+      let storage = storages.get(id)
+      if (!storage) {
+        storage = createPluginStorage(createJsonFile(join(dataDir(id), 'storage.json')))
+        storages.set(id, storage)
+      }
+      return storage
+    },
+    settings,
+    secrets: createSecretStore(createJsonFile(join(userData, 'secrets.json')), {
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: (plain) => safeStorage.encryptString(plain),
+      decrypt: (encrypted) => safeStorage.decryptString(encrypted),
+    }),
+    clipboardWatch,
+    net: createNetProxy(sessionFetch),
+  })
+
+  return { api, settings, stop: () => clipboardWatch.stop() }
+}

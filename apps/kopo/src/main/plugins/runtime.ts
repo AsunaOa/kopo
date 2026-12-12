@@ -77,7 +77,7 @@ function prepareSession(id: string, dir: string, main: string): Session {
   return ses
 }
 
-export interface RuntimeOptions {
+export interface PageOptions {
   id: string
   dir: string
   main: string
@@ -87,24 +87,26 @@ export interface RuntimeOptions {
   onGone(reason: string): void
 }
 
-export interface Runtime {
+export interface PluginPage {
+  readonly window: BrowserWindow
   readonly webContents: WebContents
   // The webContents id, still readable once the window is gone.
   readonly contentsId: number
-  // Resolves once the main script has run (the page finished loading).
+  // Resolves once the page has loaded (for the runtime: its main script ran).
   readonly ready: Promise<void>
-  stop(): void
+  close(): void
 }
 
-export function startRuntime(options: RuntimeOptions): Runtime {
+function openPage(
+  options: PageOptions,
+  path: string,
+  windowOptions: Electron.BrowserWindowConstructorOptions,
+): PluginPage {
   const { id, dir, main } = options
   const ses = prepareSession(id, dir, main)
   const win = new BrowserWindow({
-    show: false,
-    width: 320,
-    height: 240,
+    ...windowOptions,
     skipTaskbar: true,
-    focusable: false,
     webPreferences: {
       session: ses,
       preload: options.preload,
@@ -126,7 +128,7 @@ export function startRuntime(options: RuntimeOptions): Runtime {
   })
   const contents = win.webContents
 
-  // The runtime stays on its page: no new windows, no navigation, no webviews.
+  // A page stays where it is: no new windows, no navigation, no webviews.
   contents.setWindowOpenHandler(() => ({ action: 'deny' }))
   contents.on('will-navigate', (event) => event.preventDefault())
   contents.on('will-attach-webview', (event) => event.preventDefault())
@@ -136,18 +138,67 @@ export function startRuntime(options: RuntimeOptions): Runtime {
   const ready = new Promise<void>((resolve, reject) => {
     contents.once('did-finish-load', () => resolve())
     contents.once('did-fail-load', (_event, _code, description) => {
-      reject(new Error(`The runtime of ${id} did not load: ${description}`))
+      reject(new Error(`A page of ${id} did not load: ${description}`))
     })
   })
   // Failures come through `ready`.
-  win.loadURL(`${pluginOrigin(id)}/`).catch(() => undefined)
+  win.loadURL(`${pluginOrigin(id)}/${path}`).catch(() => undefined)
 
   return {
+    window: win,
     webContents: contents,
     contentsId: contents.id,
     ready,
-    stop() {
+    close() {
       if (!win.isDestroyed()) win.destroy()
     },
   }
+}
+
+// The hidden page that runs the plugin's main script.
+export function startRuntime(options: PageOptions): PluginPage {
+  return openPage(options, '', { show: false, width: 320, height: 240, focusable: false })
+}
+
+// A panel: a small frameless window next to Kopo with one of the plugin's
+// pages. It takes the focus (the user came to type in it) and closes on
+// Escape or when the user clicks elsewhere.
+export function openPanelWindow(
+  options: PageOptions,
+  panel: string,
+  bounds: Electron.Rectangle,
+): PluginPage {
+  const path = panel
+    .split('/')
+    .filter((segment) => segment !== '.')
+    .map(encodeURIComponent)
+    .join('/')
+  const page = openPage(options, path, {
+    ...bounds,
+    show: false,
+    frame: false,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    backgroundColor: '#fbf8ff',
+  })
+  const { window: win, webContents: contents } = page
+  win.setAlwaysOnTop(true, 'pop-up-menu')
+  win.once('ready-to-show', () => {
+    win.show()
+    win.focus()
+  })
+  contents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'Escape') {
+      event.preventDefault()
+      page.close()
+    }
+  })
+  win.on('blur', () => {
+    // DevTools take the focus while they are open; keep the panel then.
+    if (!contents.isDevToolsOpened()) page.close()
+  })
+  return page
 }

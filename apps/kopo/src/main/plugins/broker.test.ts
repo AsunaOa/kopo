@@ -12,6 +12,10 @@ describe('requiredPermission', () => {
       ok: true,
       permission: 'clipboard.read',
     })
+    expect(requiredPermission('clipboard.watch', [])).toEqual({
+      ok: true,
+      permission: 'clipboard.read',
+    })
     expect(requiredPermission('clipboard.writeText', ['x'])).toEqual({
       ok: true,
       permission: 'clipboard.write',
@@ -21,9 +25,13 @@ describe('requiredPermission', () => {
   it('needs nothing for calls that only touch the plugin itself or Kopo', () => {
     const free = pluginMethods.filter(
       (method) =>
-        !['notifications.show', 'clipboard.readText', 'clipboard.writeText', 'net.fetch'].includes(
-          method,
-        ),
+        ![
+          'notifications.show',
+          'clipboard.readText',
+          'clipboard.watch',
+          'clipboard.writeText',
+          'net.fetch',
+        ].includes(method),
     )
     for (const method of free) {
       expect(requiredPermission(method, []), method).toEqual({ ok: true, permission: null })

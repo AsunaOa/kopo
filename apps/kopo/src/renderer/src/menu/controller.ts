@@ -42,7 +42,7 @@ export interface MenuPlacement {
 }
 
 export interface ArcMenuOptions {
-  items: readonly MenuItem[]
+  items?: readonly MenuItem[]
   t: Translate
   // Called when the menu leaves `closed` or gets back to it, and when it
   // starts or stops listening to the arrow keys and Enter (`keys`, only
@@ -53,6 +53,9 @@ export interface ArcMenuOptions {
 
 export interface ArcMenu {
   phase(): MenuState['phase']
+  // Replaces the items. An open menu goes back to its first page.
+  setItems(items: readonly MenuItem[]): void
+  hasItems(): boolean
   setPlacement(placement: MenuPlacement): void
   // `client` is in window coordinates, `screen` in screen coordinates.
   // `onKopo` is true when the pointer is over Kopo and Kopo may open the menu.
@@ -86,6 +89,7 @@ const clickableFrom = 0.5
 
 export function createArcMenu(options: ArcMenuOptions): ArcMenu {
   const config = options.config ?? defaultMenuConfig
+  let items: readonly MenuItem[] = options.items ?? []
   let state = createMenuState()
   let page = 0
   let slots = slotsOf(page)
@@ -98,7 +102,7 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
   let reported = { open: false, keys: false }
 
   function slotsOf(index: number): MenuItem[] {
-    const shown = menuPage(options.items, index)
+    const shown = menuPage(items, index)
     page = shown.page
     return shown.hasNext ? [...shown.items, nextPageItem] : shown.items
   }
@@ -194,6 +198,14 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
   return {
     phase: () => state.phase,
 
+    setItems(next) {
+      items = next
+      if (isMenuShown(state)) showPage(0)
+      else slots = slotsOf(0)
+    },
+
+    hasItems: () => items.length > 0,
+
     setPlacement(next) {
       const same =
         placement &&
@@ -280,7 +292,7 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
         const pose = iconPose(icon, anchor, place)
         drawIcon(ctx, { item, pose, isArrow: item === nextPageItem })
         if (index === highlighted && pose.glow > 0.05)
-          label = { text: options.t(item.label), at: pose }
+          label = { text: item === nextPageItem ? options.t('arc.next') : item.label, at: pose }
       }
       if (label) drawLabel(ctx, label.text, label.at, placement.canvas)
     },

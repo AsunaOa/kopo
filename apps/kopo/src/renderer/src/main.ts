@@ -16,11 +16,13 @@ import {
   setPointer,
   setPose,
   setScreenPosition,
+  showExpression,
   type AnimatorState,
 } from './animation/animator'
 import { createArcMenu } from './menu/controller'
-import { dummyItems } from './menu/items'
+import { menuItemsFrom, type MenuItem } from './menu/items'
 import { builtInSkins, companionSkin } from './skins'
+import { drawBubble, showBubble, stepBubble, type Bubble } from './speech-bubble'
 import { createStage } from './stage'
 
 const bridge = window.kopoCompanion
@@ -41,10 +43,11 @@ let pressedIcon: number | undefined
 // Last pointer position in window coordinates, undefined when unknown.
 let pointer: Vec | undefined
 // Where the arc menu may draw. The whole window until the main process says.
+// The speech bubble a plugin asked for, if any.
+let bubble: Bubble | undefined
 let menuArea: Rect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
 
 const menu = createArcMenu({
-  items: dummyItems,
   t: createTranslator(resolveLocale(navigator.language)),
   onOpenChange(open, keys) {
     bridge.setMenuOpen(open, keys)
@@ -78,9 +81,16 @@ function onKopo(x: number, y: number): boolean {
   return hitTest([kopoRegion()], x, y)
 }
 
-// Kopo can open the menu unless it is held, falling or being pressed.
+// Kopo can open the menu unless it is held, falling or being pressed, or no
+// plugin has an action to show.
 function canOpenMenu(): boolean {
-  return !pressedAt && !dragging && animator.mode !== 'drag' && animator.mode !== 'fall'
+  return (
+    menu.hasItems() &&
+    !pressedAt &&
+    !dragging &&
+    animator.mode !== 'drag' &&
+    animator.mode !== 'fall'
+  )
 }
 
 function placeMenu(): void {
@@ -114,15 +124,30 @@ function animate(now: number): void {
   menu.update(dt)
   aimGaze()
   animator = advanceAnimator(animator, dt)
+  bubble = stepBubble(bubble, dt)
   // Icons unfold and fold, so the shapes that take clicks change under a
   // still pointer.
   if (pointer) updateInteractive(pointer.x, pointer.y)
   // Asleep, Kopo barely moves: about 20 frames per second is plenty.
-  if (animator.mode !== 'sleep' || menu.phase() !== 'closed' || now - lastDrawn > 50) {
+  if (animator.mode !== 'sleep' || menu.phase() !== 'closed' || bubble || now - lastDrawn > 50) {
     lastDrawn = now
     stage.clear()
     stage.draw(skin, frameOf(animator), feet().x, feet().y)
-    stage.paint((ctx) => menu.draw(ctx))
+    stage.paint((ctx) => {
+      // The menu takes the space above Kopo while it is open.
+      if (bubble && menu.phase() === 'closed') {
+        drawBubble(
+          ctx,
+          bubble,
+          { x: feet().x, y: feet().y - skin.size.height },
+          {
+            width: window.innerWidth,
+            height: window.innerHeight,
+          },
+        )
+      }
+      menu.draw(ctx)
+    })
   }
   requestAnimationFrame(animate)
 }
@@ -154,6 +179,14 @@ function aimGaze(): void {
   animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }
 
+// A plugin action was picked: Kopo hops and the core runs it. The arrow
+// only turns the page, so it gives no item.
+function runItem(item: MenuItem | undefined): void {
+  if (!item) return
+  animator = bounce(animator)
+  bridge.runAction(item.id)
+}
+
 function release(event: PointerEvent): void {
   if (!pressedAt) return
   pressedAt = undefined
@@ -166,8 +199,7 @@ function release(event: PointerEvent): void {
       event.type === 'pointerup' &&
       menu.iconAt({ x: event.clientX, y: event.clientY }) === icon
     ) {
-      // Stand-in actions: Kopo hops, the menu closes.
-      if (menu.activate(icon)) animator = bounce(animator)
+      runItem(menu.activate(icon))
     }
   } else if (dragging) {
     dragging = false
@@ -234,15 +266,23 @@ bridge.onCloseMenu((reason) => menu.close(reason))
 bridge.onMenuKey((key) => {
   if (key === 'toggle') {
     // Not while Kopo is held or falling.
-    menu.toggleFromKeyboard(!dragging && animator.mode !== 'drag' && animator.mode !== 'fall')
-  } else if (menu.key(key)) {
-    // Stand-in actions: Kopo hops, the menu closes.
-    animator = bounce(animator)
+    menu.toggleFromKeyboard(
+      menu.hasItems() && !dragging && animator.mode !== 'drag' && animator.mode !== 'fall',
+    )
+  } else {
+    runItem(menu.key(key))
   }
   aimGaze()
 })
 bridge.onMenuArea((area) => {
   menuArea = area
+})
+bridge.onMenuEntries((entries) => menu.setItems(menuItemsFrom(entries)))
+bridge.onSay(({ text, durationMs }) => {
+  bubble = showBubble(text, durationMs)
+})
+bridge.onExpression(({ expression, durationMs }) => {
+  animator = showExpression(animator, expression, durationMs / 1000)
 })
 
 resize()

@@ -1,28 +1,31 @@
-// The plugin host: finds plugins, starts their runtimes when needed, and
-// answers their calls after the permission broker agrees.
+// The plugin host: finds plugins, starts their runtimes when needed, opens
+// their panels, answers their calls after the permission broker agrees, and
+// passes core events on to them.
 
+import type { KopoEventMap } from '@kopo/plugin-api/api'
 import type { PluginManifest } from '@kopo/plugin-api/manifest'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { MenuEntry } from '../../shared/companion'
+import type { Rect, Size } from '../../shared/geometry'
 import {
   isPluginMethod,
   pluginChannels,
   type CallResult,
+  type PluginMessage,
   type PluginMethod,
 } from '../../shared/plugin-calls'
+import { optionalNumber, optionalObject } from './api/args'
+import { ApiError, invalid } from './api/errors'
+import type { CallHandler, Caller, PluginApi } from './api/handlers'
+import type { SettingsStore } from './api/settings'
 import { authorize } from './broker'
 import { describeProblem, discoverPlugins, type FoundPlugin, type PluginSource } from './discovery'
+import { panelSize } from './panel-bounds'
 import { parsePluginState, pluginAccess, type PluginAccess, type PluginState } from './plugin-state'
 import { pluginOrigin } from './plugin-url'
-import { startRuntime, type Runtime } from './runtime'
-
-// The plugin making a call, as the core identified it.
-export interface Caller {
-  id: string
-  manifest: PluginManifest
-}
-
-export type CallHandler = (caller: Caller, args: unknown[]) => unknown
+import { openPanelWindow, startRuntime, type PageOptions, type PluginPage } from './runtime'
 
 export interface PluginHostOptions {
   sources: PluginSource[]
@@ -31,9 +34,14 @@ export interface PluginHostOptions {
   // The built plugin preload (out/preload/plugin.js).
   preload: string
   devTools: boolean
-  // The API functions the core implements. A call to any other one is
-  // refused as "unavailable".
-  handlers?: Partial<Record<PluginMethod, CallHandler>>
+  // API v1. Calls it has no handler for answer "unavailable".
+  api?: PluginApi
+  // For setSetting (the Hub).
+  settings?: SettingsStore
+  // Where a panel of this size opens on screen.
+  placePanel?(size: Size): Rect
+  // The plugin actions changed (plugins started, enabled or unloaded).
+  onMenuChanged?(entries: MenuEntry[]): void
   log?(message: string): void
   onConsole?(id: string, level: string, message: string): void
 }
@@ -54,11 +62,24 @@ export interface PluginHost {
   // Folders that could not be loaded, with the reason.
   problems(): FoundPlugin[]
   isRunning(id: string): boolean
+  // The actions of the enabled plugins, for the arc menu.
+  menuEntries(): Promise<MenuEntry[]>
+  // Runs an arc menu entry ("<plugin id>/<action id>").
+  runAction(key: string): Promise<void>
   // Starts the plugin if needed and runs one of its instant actions.
   invokeAction(id: string, actionId: string): Promise<void>
-  // Stops the runtime; it starts again on its next activation event.
+  // Opens the panel of one of the plugin's panel actions. Only one panel is
+  // open at a time.
+  openPanel(id: string, actionId: string, size?: { width?: number; height?: number }): Promise<void>
+  // The panel open now, if any.
+  openPanelOf(): { id: string; actionId: string; page: PluginPage } | undefined
+  // Sends a core event to every open page of every plugin.
+  broadcast<E extends keyof KopoEventMap>(name: E, payload: KopoEventMap[E]): void
+  // Stores a setting value (the Hub) and tells the plugin's pages.
+  setSetting(id: string, key: string, value: unknown): Promise<void>
+  // Stops the runtime and closes the panel; they open again when needed.
   stopPlugin(id: string): void
-  // Stops the runtime and forgets the plugin until the next `start`.
+  // Stops the plugin and forgets it until the next `start`.
   unload(id: string): void
   stop(): void
 }
@@ -68,7 +89,8 @@ interface Entry {
   builtIn: boolean
   manifest: PluginManifest
   access: PluginAccess
-  runtime?: Runtime
+  runtime?: PluginPage
+  panel?: { actionId: string; page: PluginPage }
 }
 
 async function readState(path: string): Promise<PluginState> {
@@ -83,24 +105,48 @@ function failure(code: 'unknown' | 'unavailable' | 'failed', message: string): C
   return { ok: false, error: { code, message } }
 }
 
+const iconTypes: Record<string, string> = { '.svg': 'image/svg+xml', '.png': 'image/png' }
+
 export function createPluginHost(options: PluginHostOptions): PluginHost {
   const log = options.log ?? ((message: string) => console.log(`[plugins] ${message}`))
-  const handlers = options.handlers ?? {}
   const entries = new Map<string, Entry>()
-  // webContents id of a running runtime -> plugin id. This is how a caller is
+  // webContents id of an open page -> plugin id. This is how a caller is
   // known: never from anything the plugin sends.
-  const bySender = new Map<number, string>()
+  const pages = new Map<number, { id: string; page: PluginPage }>()
   let found: FoundPlugin[] = []
 
-  function callerOf(event: IpcMainInvokeEvent): { id: string; entry: Entry } | undefined {
-    const id = bySender.get(event.sender.id)
-    const entry = id === undefined ? undefined : entries.get(id)
-    if (id === undefined || !entry?.runtime) return undefined
-    // Only the runtime's own page, not a frame it might have opened.
+  const handlers: Partial<Record<PluginMethod, CallHandler>> = {
+    ...options.api?.handlers,
+    async 'ui.openPanel'(caller, [panelId, rawOptions]) {
+      if (typeof panelId !== 'string') throw invalid('The panel id must be a string.')
+      const action = caller.manifest.contributes.actions.find((a) => a.id === panelId)
+      if (action?.kind !== 'panel') throw invalid(`There is no panel action "${panelId}".`)
+      const size = optionalObject(rawOptions, 'options') ?? {}
+      await openPanel(caller.id, panelId, {
+        width: optionalNumber(size.width, 'options.width', 0, 10000),
+        height: optionalNumber(size.height, 'options.height', 0, 10000),
+      })
+    },
+  }
+
+  function send(page: PluginPage, message: PluginMessage): void {
+    if (!page.webContents.isDestroyed()) page.webContents.send(pluginChannels.event, message)
+  }
+
+  function callerOf(event: IpcMainInvokeEvent): Caller | undefined {
+    const known = pages.get(event.sender.id)
+    const entry = known && entries.get(known.id)
+    if (!known || !entry?.access.enabled) return undefined
+    // Only the page itself, not a frame it might have opened.
     const frame = event.senderFrame
     if (!frame || frame !== event.sender.mainFrame) return undefined
-    if (!frame.url.startsWith(`${pluginOrigin(id)}/`)) return undefined
-    return { id, entry }
+    if (!frame.url.startsWith(`${pluginOrigin(known.id)}/`)) return undefined
+    return {
+      id: known.id,
+      manifest: entry.manifest,
+      granted: entry.access.granted,
+      page: { id: event.sender.id, send: (message) => send(known.page, message) },
+    }
   }
 
   async function handleCall(
@@ -113,14 +159,15 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     if (!isPluginMethod(method) || !Array.isArray(args)) {
       return failure('unknown', `There is no function ${String(method)}.`)
     }
-    const decision = authorize(method, args, caller.entry.access.granted)
+    const decision = authorize(method, args, caller.granted)
     if (!decision.ok) return decision
     const handler = handlers[method]
     if (!handler) return failure('unavailable', `kopo.${method} is not available yet.`)
     try {
-      const value = await handler({ id: caller.id, manifest: caller.entry.manifest }, args)
-      return { ok: true, value }
+      return { ok: true, value: await handler(caller, args) }
     } catch (error) {
+      if (error instanceof ApiError)
+        return { ok: false, error: { code: error.code, message: error.message } }
       log(`${caller.id}: kopo.${method} failed: ${String(error)}`)
       return failure('failed', `kopo.${method} failed.`)
     }
@@ -128,45 +175,138 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
 
   ipcMain.handle(pluginChannels.call, handleCall)
 
-  function forget(id: string, entry: Entry): void {
+  function pageOptions(id: string, entry: Entry): PageOptions {
+    return {
+      id,
+      dir: entry.dir,
+      main: entry.manifest.main,
+      preload: options.preload,
+      devTools: options.devTools,
+      onConsole: (level, message) =>
+        options.onConsole
+          ? options.onConsole(id, level, message)
+          : log(`${id} [${level}] ${message}`),
+      onGone: (reason) => log(`${id}: a page ended (${reason})`),
+    }
+  }
+
+  // Keeps track of a page until its window closes, however that happens.
+  function track(id: string, page: PluginPage, onClosed: () => void): void {
+    pages.set(page.contentsId, { id, page })
+    page.window.once('closed', () => {
+      pages.delete(page.contentsId)
+      options.api?.pageClosed(page.contentsId)
+      onClosed()
+    })
+  }
+
+  function stopRuntime(id: string, entry: Entry): void {
     if (!entry.runtime) return
-    bySender.delete(entry.runtime.contentsId)
-    entry.runtime.stop()
+    const runtime = entry.runtime
     entry.runtime = undefined
+    runtime.close()
     log(`${id} stopped`)
   }
 
-  function activate(id: string): Promise<Runtime> {
+  function closePanel(entry: Entry): void {
+    const panel = entry.panel
+    entry.panel = undefined
+    panel?.page.close()
+  }
+
+  function activate(id: string): Promise<PluginPage> {
     const entry = entries.get(id)
     if (!entry) return Promise.reject(new Error(`No plugin ${id}`))
     if (!entry.access.enabled) return Promise.reject(new Error(`${id} is disabled`))
     if (!entry.runtime) {
-      const runtime = startRuntime({
-        id,
-        dir: entry.dir,
-        main: entry.manifest.main,
-        preload: options.preload,
-        devTools: options.devTools,
-        onConsole: (level, message) =>
-          options.onConsole
-            ? options.onConsole(id, level, message)
-            : log(`${id} [${level}] ${message}`),
-        onGone: (reason) => {
-          log(`${id} runtime ended: ${reason}`)
-          if (entry.runtime === runtime) forget(id, entry)
-        },
-      })
+      const runtime = startRuntime(pageOptions(id, entry))
       entry.runtime = runtime
-      bySender.set(runtime.contentsId, id)
+      track(id, runtime, () => {
+        if (entry.runtime === runtime) {
+          entry.runtime = undefined
+          log(`${id} runtime closed`)
+        }
+      })
       log(`${id} started`)
     }
     const runtime = entry.runtime
     return runtime.ready.then(
       () => runtime,
       (error: unknown) => {
-        if (entry.runtime === runtime) forget(id, entry)
+        if (entry.runtime === runtime) stopRuntime(id, entry)
         throw error
       },
+    )
+  }
+
+  async function openPanel(
+    id: string,
+    actionId: string,
+    requested?: { width?: number; height?: number },
+  ): Promise<void> {
+    const entry = entries.get(id)
+    const action = entry?.manifest.contributes.actions.find((a) => a.id === actionId)
+    if (!entry || action?.kind !== 'panel') throw new Error(`${id} has no panel action ${actionId}`)
+    if (!entry.access.enabled) throw new Error(`${id} is disabled`)
+    for (const other of entries.values()) closePanel(other)
+    const size = panelSize(requested)
+    const bounds = options.placePanel?.(size) ?? { x: 100, y: 100, ...size }
+    const page = openPanelWindow(pageOptions(id, entry), action.panel, bounds)
+    entry.panel = { actionId, page }
+    track(id, page, () => {
+      if (entry.panel?.page === page) entry.panel = undefined
+    })
+    await page.ready
+  }
+
+  async function iconUrl(dir: string, icon: string): Promise<string> {
+    const type =
+      iconTypes[icon.slice(icon.lastIndexOf('.')).toLowerCase()] ?? 'application/octet-stream'
+    try {
+      return `data:${type};base64,${(await readFile(join(dir, icon))).toString('base64')}`
+    } catch {
+      return ''
+    }
+  }
+
+  async function menuEntries(): Promise<MenuEntry[]> {
+    const enabled = [...entries]
+      .filter(([, entry]) => entry.access.enabled)
+      // Built-in plugins first, then by id, until the Hub lets the user order them (4.2).
+      .sort(([a, x], [b, y]) => Number(y.builtIn) - Number(x.builtIn) || a.localeCompare(b))
+    const result: MenuEntry[] = []
+    for (const [id, entry] of enabled) {
+      for (const action of entry.manifest.contributes.actions) {
+        result.push({
+          key: `${id}/${action.id}`,
+          title: action.title,
+          icon: await iconUrl(entry.dir, action.icon),
+        })
+      }
+    }
+    return result
+  }
+
+  function menuChanged(): void {
+    if (!options.onMenuChanged) return
+    menuEntries()
+      .then((list) => options.onMenuChanged?.(list))
+      .catch((error: unknown) => log(`menu entries failed: ${String(error)}`))
+  }
+
+  async function invokeAction(id: string, actionId: string): Promise<void> {
+    const entry = entries.get(id)
+    const action = entry?.manifest.contributes.actions.find((a) => a.id === actionId)
+    if (!action || action.kind !== 'instant')
+      throw new Error(`${id} has no instant action ${actionId}`)
+    // An instant action always starts its plugin, declared or not.
+    const runtime = await activate(id)
+    runtime.webContents.send(pluginChannels.action, actionId)
+  }
+
+  function pagesOf(entry: Entry): PluginPage[] {
+    return [entry.runtime, entry.panel?.page].filter(
+      (page): page is PluginPage => page !== undefined,
     )
   }
 
@@ -180,7 +320,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
           continue
         }
         const { manifest, dir, builtIn } = plugin
-        // A plugin already known keeps its runtime.
+        // A plugin already known keeps its pages.
         const previous = entries.get(manifest.id)
         entries.set(manifest.id, {
           dir,
@@ -188,8 +328,10 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
           manifest,
           access: pluginAccess(manifest, builtIn, state.plugins[manifest.id]),
           runtime: previous?.runtime,
+          panel: previous?.panel,
         })
       }
+      menuChanged()
       const startup = [...entries]
         .filter(
           ([, entry]) => entry.access.enabled && entry.manifest.activation.includes('onStartup'),
@@ -211,28 +353,54 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     },
     problems: () => found.filter((plugin) => !plugin.ok),
     isRunning: (id) => entries.get(id)?.runtime !== undefined,
-    async invokeAction(id, actionId) {
+    menuEntries,
+    async runAction(key) {
+      const slash = key.indexOf('/')
+      const id = key.slice(0, slash)
+      const actionId = key.slice(slash + 1)
+      const action = entries.get(id)?.manifest.contributes.actions.find((a) => a.id === actionId)
+      if (slash < 0 || !action) throw new Error(`No action ${key}`)
+      if (action.kind === 'panel') await openPanel(id, actionId)
+      else await invokeAction(id, actionId)
+    },
+    invokeAction,
+    openPanel,
+    openPanelOf() {
+      for (const [id, entry] of entries) {
+        if (entry.panel) return { id, actionId: entry.panel.actionId, page: entry.panel.page }
+      }
+      return undefined
+    },
+    broadcast(name, payload) {
+      for (const { page } of pages.values()) send(page, { type: 'event', name, payload })
+    },
+    async setSetting(id, key, value) {
       const entry = entries.get(id)
-      const action = entry?.manifest.contributes.actions.find((a) => a.id === actionId)
-      if (!action || action.kind !== 'instant')
-        throw new Error(`${id} has no instant action ${actionId}`)
-      // An instant action always starts its plugin, declared or not.
-      const runtime = await activate(id)
-      runtime.webContents.send(pluginChannels.action, actionId)
+      if (!entry || !options.settings) throw new Error(`Cannot set ${key} for ${id}`)
+      const stored = await options.settings.set(entry.manifest, key, value)
+      for (const page of pagesOf(entry))
+        send(page, { type: 'settings.changed', key, value: stored })
     },
     stopPlugin(id) {
       const entry = entries.get(id)
-      if (entry) forget(id, entry)
+      if (!entry) return
+      closePanel(entry)
+      stopRuntime(id, entry)
     },
     unload(id) {
       const entry = entries.get(id)
       if (!entry) return
-      forget(id, entry)
+      closePanel(entry)
+      stopRuntime(id, entry)
       entries.delete(id)
       log(`${id} unloaded`)
+      menuChanged()
     },
     stop() {
-      for (const [id, entry] of entries) forget(id, entry)
+      for (const [id, entry] of entries) {
+        closePanel(entry)
+        stopRuntime(id, entry)
+      }
       ipcMain.removeHandler(pluginChannels.call)
     },
   }

@@ -5,6 +5,8 @@
 
 import type { KopoExpression } from './kopo'
 
+export type { KopoExpression }
+
 // Why a call failed. The rejected error's message starts with the code in
 // brackets, such as "[permission] ...", because only the message survives the
 // trip from the core into the plugin's page.

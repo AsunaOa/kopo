@@ -5,6 +5,8 @@ import {
   companionSize,
   skinSizeLimits,
   type CompanionPose,
+  type ExpressionRequest,
+  type MenuEntry,
   type MenuCloseCommand,
   type MenuKey,
 } from '../shared/companion'
@@ -27,6 +29,10 @@ export interface Companion {
   sendMenuKey(key: MenuKey): void
   // Where the arc menu may draw, in window coordinates.
   showMenuArea(area: Rect): void
+  // The plugin actions for the arc menu. Sent again after a reload.
+  showMenuEntries(entries: MenuEntry[]): void
+  say(text: string, durationMs: number): void
+  showExpression(request: ExpressionRequest): void
 }
 
 export interface CompanionOptions {
@@ -37,6 +43,8 @@ export interface CompanionOptions {
   onSkinSize(size: Size): void
   onMenuOpen(open: boolean, keys: boolean): void
   onWake(): void
+  // The user picked a plugin action in the arc menu.
+  onRunAction(key: string): void
 }
 
 // The companion window never takes focus, never shows in the taskbar and lets
@@ -69,6 +77,7 @@ export function createCompanion(options: CompanionOptions): Companion {
   let interactive = false
   let dragging = false
   let bounds = win.getBounds()
+  let menuEntries: MenuEntry[] = []
 
   win.setAlwaysOnTop(true, 'screen-saver')
   setInteractive(false)
@@ -120,6 +129,14 @@ export function createCompanion(options: CompanionOptions): Companion {
     if (!fromCompanion(event) || !interactive || dragging) return
     options.onWake()
   })
+  ipcMain.on(companionChannels.runAction, (event, key: unknown) => {
+    if (!fromCompanion(event) || typeof key !== 'string') return
+    // Only an entry the menu was given.
+    if (menuEntries.some((entry) => entry.key === key)) options.onRunAction(key)
+  })
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.send(companionChannels.menuEntries, menuEntries)
+  })
   ipcMain.on(companionChannels.setSkinSize, (event, width: unknown, height: unknown) => {
     if (!fromCompanion(event) || !isSkinLength(width) || !isSkinLength(height)) return
     options.onSkinSize({ width, height })
@@ -140,6 +157,7 @@ export function createCompanion(options: CompanionOptions): Companion {
       companionChannels.setSkinSize,
       companionChannels.setMenuOpen,
       companionChannels.wake,
+      companionChannels.runAction,
     ]) {
       ipcMain.removeAllListeners(channel)
     }
@@ -189,6 +207,16 @@ export function createCompanion(options: CompanionOptions): Companion {
     },
     showMenuArea(area) {
       if (!win.isDestroyed()) win.webContents.send(companionChannels.menuArea, area)
+    },
+    showMenuEntries(entries) {
+      menuEntries = entries
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.menuEntries, entries)
+    },
+    say(text, durationMs) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.say, { text, durationMs })
+    },
+    showExpression(request) {
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.expression, request)
     },
   }
 }
