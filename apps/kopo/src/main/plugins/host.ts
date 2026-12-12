@@ -93,6 +93,8 @@ export interface PluginHost {
   localeChanged(locale: string): void
   // Stores a setting value (the Hub) and tells the plugin's pages.
   setSetting(id: string, key: string, value: unknown): Promise<void>
+  // The value of each non-secret setting: stored, or the default.
+  settingValues(id: string): Promise<Record<string, boolean | number | string>>
   // Stops the runtime and closes the panel; they open again when needed.
   stopPlugin(id: string): void
   // Stops the plugin and forgets it until the next `start`.
@@ -426,6 +428,17 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
       const stored = await options.settings.set(entry.manifest, key, value)
       for (const page of pagesOf(entry))
         send(page, { type: 'settings.changed', key, value: stored })
+    },
+    async settingValues(id) {
+      const entry = entries.get(id)
+      const values: Record<string, boolean | number | string> = {}
+      if (!entry || !options.settings) return values
+      for (const setting of entry.manifest.contributes.settings) {
+        if (setting.type !== 'secret') {
+          values[setting.key] = await options.settings.get(entry.manifest, setting.key)
+        }
+      }
+      return values
     },
     stopPlugin(id) {
       const entry = entries.get(id)

@@ -43,6 +43,7 @@ function setUp() {
     set: vi.fn(() => Promise.resolve()),
     remove: vi.fn(() => Promise.resolve()),
     removeAll: vi.fn(() => Promise.resolve()),
+    has: vi.fn(() => Promise.resolve(false)),
   }
   const net: NetProxy = {
     fetch: vi.fn(() =>

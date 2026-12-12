@@ -8,7 +8,7 @@ import { createClipboardWatch } from './clipboard-watch'
 import { createPluginApi, type PluginApi } from './handlers'
 import { createJsonFile } from '../../json-file'
 import { createNetProxy } from './net'
-import { createSecretStore } from './secrets'
+import { createSecretStore, type SecretStore } from './secrets'
 import { sessionFetch } from './session-fetch'
 import { createSettingsStore, type SettingsStore } from './settings'
 import { createPluginStorage, type PluginStorage } from './storage'
@@ -16,6 +16,7 @@ import { createPluginStorage, type PluginStorage } from './storage'
 export interface ElectronPluginApi {
   api: PluginApi
   settings: SettingsStore
+  secrets: SecretStore
   // Deletes everything a removed plugin kept: storage, settings and secrets.
   forget(id: string): Promise<void>
   stop(): void
@@ -65,6 +66,7 @@ export function createElectronPluginApi(
   return {
     api,
     settings,
+    secrets,
     async forget(id) {
       storages.delete(id)
       settings.forget(id)

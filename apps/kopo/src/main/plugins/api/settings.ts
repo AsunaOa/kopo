@@ -1,12 +1,12 @@
-// Values of the settings a plugin declares in its manifest. The Hub sets them
-// (4.3); plugins only read them. Stored in userData/plugin-data/<id>/settings.json.
+// Values of the settings a plugin declares in its manifest. The Hub sets them;
+// plugins only read them. Stored in userData/plugin-data/<id>/settings.json.
 
 import type { SettingValue } from '@kopo/plugin-api/api'
 import type { PluginManifest, SettingContribution } from '@kopo/plugin-api/manifest'
 import { invalid } from './errors'
 import type { JsonFile } from '../../json-file'
 
-type ValueSetting = Exclude<SettingContribution, { type: 'secret' }>
+export type ValueSetting = Exclude<SettingContribution, { type: 'secret' }>
 
 // The value when the user never set one: the manifest's default, or false,
 // "", min (or 0), the first option.

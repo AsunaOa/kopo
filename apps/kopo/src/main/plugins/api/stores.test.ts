@@ -222,6 +222,8 @@ describe('secrets', () => {
     await secrets.set('dev.a', 'one', '1')
     await secrets.set('dev.a', 'two', '2')
     await secrets.set('dev.ab', 'one', '3')
+    expect(await secrets.has('dev.a', 'one')).toBe(true)
+    expect(await secrets.has('dev.a', 'nope')).toBe(false)
     await secrets.removeAll('dev.a')
     expect(await secrets.get('dev.a', 'one')).toBeUndefined()
     expect(await secrets.get('dev.a', 'two')).toBeUndefined()

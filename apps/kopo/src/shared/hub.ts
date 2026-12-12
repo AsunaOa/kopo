@@ -1,6 +1,7 @@
 // Shared between the main process, the Hub preload and the Hub renderer.
 
 import type { Locale } from './i18n'
+import type { SettingContribution } from '@kopo/plugin-api/manifest'
 import type { PluginProblem } from './plugin-problem'
 import type { AppSettings, ChangeResult } from './settings'
 
@@ -66,6 +67,18 @@ export interface HubPluginAction {
   icon: string
 }
 
+export type HubSettingValue = boolean | number | string
+
+// One setting from the manifest, with what the Hub needs to show it. A
+// secret's value never leaves the core: only whether one is saved.
+export type HubPluginSetting =
+  | {
+      definition: Exclude<SettingContribution, { type: 'secret' }>
+      value: HubSettingValue
+      defaultValue: HubSettingValue
+    }
+  | { definition: Extract<SettingContribution, { type: 'secret' }>; saved: boolean }
+
 export interface HubPlugin {
   id: string
   name: string
@@ -77,6 +90,7 @@ export interface HubPlugin {
   // Each permission the manifest declares, and whether the user granted it.
   permissions: { name: string; granted: boolean }[]
   actions: HubPluginAction[]
+  settings: HubPluginSetting[]
 }
 
 export interface HubPluginProblem {
@@ -105,12 +119,25 @@ export type PluginCommand =
   // Deletes an installed folder that could not be loaded.
   | { type: 'removeFolder'; folder: string }
   | { type: 'pin'; keys: string[] }
+  // Sets a setting declared in the manifest (not a secret).
+  | { type: 'setting'; id: string; key: string; value: HubSettingValue }
+  // Saves a secret setting, or forgets it when `value` is null.
+  | { type: 'secret'; id: string; key: string; value: string | null }
 
 export type PluginCommandResult =
   | { ok: true; installed?: string }
   | {
       ok: false
-      reason: 'invalid' | 'cancelled' | 'failed' | 'exists' | 'tooBig' | 'alreadyHere' | 'problem'
+      reason:
+        | 'invalid'
+        | 'cancelled'
+        | 'failed'
+        | 'exists'
+        | 'tooBig'
+        | 'alreadyHere'
+        | 'problem'
+        // Secure storage is not available, so a secret cannot be saved.
+        | 'noSecureStorage'
       problem?: PluginProblem
       id?: string
     }

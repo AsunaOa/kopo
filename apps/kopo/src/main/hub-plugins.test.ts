@@ -1,6 +1,7 @@
 import type { PluginManifest } from '@kopo/plugin-api/manifest'
 import { describe, expect, it, vi } from 'vitest'
 import { createHubPlugins, parsePluginCommand } from './hub-plugins'
+import { ApiError } from './plugins/api/errors'
 import type { PluginHost, PluginInfo } from './plugins/host'
 
 vi.mock('./plugins/install', () => ({
@@ -19,7 +20,11 @@ const manifest = (id: string, permissions: string[] = []): PluginManifest =>
     permissions,
     contributes: {
       actions: [{ id: 'go', title: 'Go', icon: 'go.svg', kind: 'instant' }],
-      settings: [],
+      settings: [
+        { key: 'name', type: 'string', label: 'Name', default: '' },
+        { key: 'count', type: 'number', label: 'Count', default: 3, min: 1, max: 10 },
+        { key: 'apiKey', type: 'secret', label: 'API key' },
+      ],
       skins: [],
     },
   }) as PluginManifest
@@ -49,6 +54,8 @@ function setUp() {
     list: () => infos,
     problems: () => [],
     icons: () => Promise.resolve({ go: 'data:image/svg+xml;base64,' }),
+    settingValues: () => Promise.resolve({ name: 'Asuna', count: 3 }),
+    setSetting: vi.fn(() => Promise.resolve()),
     pinned: () => ['kopo.hello/go', 'gone/go'],
     setAccess: vi.fn((id: string, enabled: boolean, granted: string[]) => {
       const info = infos.find((i) => i.id === id)!
@@ -62,13 +69,33 @@ function setUp() {
     dropProblem: vi.fn(),
   } as unknown as PluginHost
   const forgetData = vi.fn(() => Promise.resolve())
+  const saved = new Map<string, string>()
+  let secureStorage = true
+  const secrets = {
+    has: (id: string, key: unknown) => Promise.resolve(saved.has(`${id}/${String(key)}`)),
+    set: vi.fn((id: string, key: unknown, value: unknown) => {
+      if (!secureStorage) return Promise.reject(new ApiError('failed', 'no secure storage'))
+      saved.set(`${id}/${String(key)}`, String(value))
+      return Promise.resolve()
+    }),
+    remove: vi.fn((id: string, key: unknown) => {
+      saved.delete(`${id}/${String(key)}`)
+      return Promise.resolve()
+    }),
+  }
+  const onChanged = vi.fn()
   const side = createHubPlugins({
     host,
     pluginsDir: '/data/plugins',
     pickFolder: () => Promise.resolve(undefined),
     forgetData,
+    secrets,
+    onChanged,
   })
-  return { side, host, infos, forgetData }
+  const noSecureStorage = () => {
+    secureStorage = false
+  }
+  return { side, host, infos, forgetData, saved, noSecureStorage, onChanged }
 }
 
 describe('parsePluginCommand', () => {
@@ -178,5 +205,56 @@ describe('createHubPlugins', () => {
   it('reports a cancelled folder choice', async () => {
     const { side } = setUp()
     expect(await side.run({ type: 'install' })).toEqual({ ok: false, reason: 'cancelled' })
+  })
+
+  it('shows setting values and defaults, and only whether a secret is saved', async () => {
+    const { side, saved } = setUp()
+    saved.set('kopo.hello/apiKey', 'sk-secret')
+    const view = await side.view()
+    const settings = view.plugins[0]?.settings
+    expect(settings?.[0]).toMatchObject({ value: 'Asuna', defaultValue: '' })
+    expect(settings?.[1]).toMatchObject({ value: 3, defaultValue: 3 })
+    expect(settings?.[2]).toEqual({
+      definition: { key: 'apiKey', type: 'secret', label: 'API key' },
+      saved: true,
+    })
+    expect(JSON.stringify(view)).not.toContain('sk-secret')
+  })
+
+  it('sets a setting only with a value the manifest accepts', async () => {
+    const { side, host, onChanged } = setUp()
+    expect(await side.run({ type: 'setting', id: 'kopo.hello', key: 'count', value: 5 })).toEqual({
+      ok: true,
+    })
+    expect(host.setSetting).toHaveBeenCalledWith('kopo.hello', 'count', 5)
+    expect(onChanged).toHaveBeenCalled()
+    for (const command of [
+      { type: 'setting', id: 'kopo.hello', key: 'count', value: 50 },
+      { type: 'setting', id: 'kopo.hello', key: 'count', value: '5' },
+      { type: 'setting', id: 'kopo.hello', key: 'apiKey', value: 'x' },
+      { type: 'setting', id: 'kopo.hello', key: 'nope', value: 'x' },
+      { type: 'setting', id: 'dev.nope', key: 'name', value: 'x' },
+    ]) {
+      expect(await side.run(command), JSON.stringify(command)).toEqual({
+        ok: false,
+        reason: 'invalid',
+      })
+    }
+  })
+
+  it('saves and forgets secrets, and says when secure storage is missing', async () => {
+    const { side, saved, noSecureStorage } = setUp()
+    const set = (value: string | null) =>
+      side.run({ type: 'secret', id: 'kopo.hello', key: 'apiKey', value })
+    expect(await set('sk-1')).toEqual({ ok: true })
+    expect(saved.get('kopo.hello/apiKey')).toBe('sk-1')
+    expect(await set(null)).toEqual({ ok: true })
+    expect(saved.has('kopo.hello/apiKey')).toBe(false)
+    expect(await side.run({ type: 'secret', id: 'kopo.hello', key: 'name', value: 'x' })).toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+    noSecureStorage()
+    expect(await set('sk-2')).toEqual({ ok: false, reason: 'noSecureStorage' })
   })
 })

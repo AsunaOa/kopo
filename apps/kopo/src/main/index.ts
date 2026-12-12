@@ -141,6 +141,8 @@ if (!app.requestSingleInstanceLock()) {
       pluginsDir: system.pluginsDir,
       pickFolder: () => hub?.pickFolder(t('plugins.installTitle')) ?? Promise.resolve(undefined),
       forgetData: (id) => system.forgetData(id),
+      secrets: system.secrets,
+      onChanged: () => hub?.pluginsChanged(),
     })
 
     // Every setting applies right away.

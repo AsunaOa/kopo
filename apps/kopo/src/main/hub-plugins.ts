@@ -4,8 +4,17 @@
 // knows before anything changes.
 
 import { basename } from 'node:path'
-import type { HubPlugin, HubPlugins, PluginCommand, PluginCommandResult } from '../shared/hub'
+import type {
+  HubPlugin,
+  HubPluginSetting,
+  HubPlugins,
+  PluginCommand,
+  PluginCommandResult,
+} from '../shared/hub'
 import { checkPinned } from '../shared/pins'
+import { ApiError } from './plugins/api/errors'
+import type { SecretStore } from './plugins/api/secrets'
+import { acceptsValue, defaultValue } from './plugins/api/settings'
 import type { PluginHost, PluginInfo } from './plugins/host'
 import { installPlugin, removePluginFolder } from './plugins/install'
 import { acceptedPermissions } from './plugins/plugin-state'
@@ -45,6 +54,23 @@ export function parsePluginCommand(raw: unknown): PluginCommand | undefined {
       return isText(value['folder']) ? { type: 'removeFolder', folder: value['folder'] } : undefined
     case 'pin':
       return textList(value['keys']) ? { type: 'pin', keys: value['keys'] } : undefined
+    case 'setting': {
+      const setting = value['value']
+      const ok =
+        typeof setting === 'boolean' ||
+        (typeof setting === 'number' && Number.isFinite(setting)) ||
+        (typeof setting === 'string' && setting.length <= 10000)
+      return isText(value['id']) && isText(value['key'], 64) && ok
+        ? { type: 'setting', id: value['id'], key: value['key'], value: setting }
+        : undefined
+    }
+    case 'secret': {
+      const secret = value['value']
+      const ok = secret === null || (typeof secret === 'string' && secret.length <= 65536)
+      return isText(value['id']) && isText(value['key'], 64) && ok
+        ? { type: 'secret', id: value['id'], key: value['key'], value: secret }
+        : undefined
+    }
     default:
       return undefined
   }
@@ -59,6 +85,9 @@ export interface HubPluginsOptions {
   pickFolder(): Promise<string | undefined>
   // Deletes a removed plugin's data, settings and secrets.
   forgetData(id: string): Promise<void>
+  secrets: Pick<SecretStore, 'has' | 'set' | 'remove'>
+  // A setting or secret was saved: the page reads the plugins again.
+  onChanged?(): void
 }
 
 export interface HubPluginsSide {
@@ -74,7 +103,21 @@ export function createHubPlugins(options: HubPluginsOptions): HubPluginsSide {
 
   async function describe(info: PluginInfo): Promise<HubPlugin> {
     const icons = await host.icons(info.id)
+    const values = await host.settingValues(info.id)
     const { manifest } = info
+    const settings: HubPluginSetting[] = []
+    for (const definition of manifest.contributes.settings) {
+      if (definition.type === 'secret') {
+        settings.push({ definition, saved: await options.secrets.has(info.id, definition.key) })
+      } else {
+        const fallback = defaultValue(definition)
+        settings.push({
+          definition,
+          value: values[definition.key] ?? fallback,
+          defaultValue: fallback,
+        })
+      }
+    }
     return {
       id: info.id,
       name: manifest.name,
@@ -92,6 +135,7 @@ export function createHubPlugins(options: HubPluginsOptions): HubPluginsSide {
         title: action.title,
         icon: icons[action.id] ?? '',
       })),
+      settings,
     }
   }
 
@@ -154,6 +198,35 @@ export function createHubPlugins(options: HubPluginsOptions): HubPluginsSide {
         if (!broken) return invalid
         await removePluginFolder(options.pluginsDir, broken.dir)
         host.dropProblem(broken.dir)
+        return { ok: true }
+      }
+      case 'setting': {
+        const info = find(command.id)
+        const setting = info?.manifest.contributes.settings.find((s) => s.key === command.key)
+        if (!info || !setting || setting.type === 'secret') return invalid
+        if (!acceptsValue(setting, command.value)) return invalid
+        await host.setSetting(info.id, setting.key, command.value)
+        options.onChanged?.()
+        return { ok: true }
+      }
+      case 'secret': {
+        const info = find(command.id)
+        const setting = info?.manifest.contributes.settings.find((s) => s.key === command.key)
+        if (!info || setting?.type !== 'secret') return invalid
+        try {
+          if (command.value === null || command.value === '') {
+            await options.secrets.remove(info.id, setting.key)
+          } else {
+            await options.secrets.set(info.id, setting.key, command.value)
+          }
+        } catch (error) {
+          // The store refuses to write when safeStorage cannot encrypt.
+          if (error instanceof ApiError && error.code === 'failed') {
+            return { ok: false, reason: 'noSecureStorage' }
+          }
+          throw error
+        }
+        options.onChanged?.()
         return { ok: true }
       }
       case 'pin': {

@@ -18,6 +18,8 @@ export interface SecretStore {
   remove(id: string, key: unknown): Promise<void>
   // Every secret of a removed plugin.
   removeAll(id: string): Promise<void>
+  // Whether a secret is saved, without decrypting it (for the Hub).
+  has(id: string, key: unknown): Promise<boolean>
 }
 
 interface SecretsFile {
@@ -69,6 +71,9 @@ export function createSecretStore(file: JsonFile, cipher: Cipher): SecretStore {
       if (!Object.hasOwn(stored.secrets, name)) return
       delete stored.secrets[name]
       await file.write(stored)
+    },
+    async has(id, rawKey) {
+      return Object.hasOwn((await data()).secrets, slot(id, rawKey))
     },
     async removeAll(id) {
       const stored = await data()

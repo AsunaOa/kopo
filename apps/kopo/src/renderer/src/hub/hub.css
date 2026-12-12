@@ -651,3 +651,65 @@ ol.menu-list .menu-line::before {
   gap: 8px;
   margin-top: 14px;
 }
+
+/* Plugin settings */
+
+.plugin-settings {
+  padding-top: 8px;
+  border-top: 2px dashed var(--lilac-light);
+}
+
+.plugin-settings summary {
+  width: fit-content;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.plugin-settings[open] summary {
+  margin-bottom: 4px;
+}
+
+.row.setting {
+  padding: 8px 0;
+}
+
+.row.setting + .row.setting {
+  border-top: 2px dashed var(--lilac-light);
+}
+
+.setting-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field {
+  width: 220px;
+  padding: 5px 8px;
+  border: var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  color: inherit;
+}
+
+.field.number {
+  width: 90px;
+  text-align: right;
+}
+
+select.field {
+  width: auto;
+  min-width: 140px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.field:focus-visible {
+  outline: 3px solid var(--lilac);
+  outline-offset: 1px;
+}

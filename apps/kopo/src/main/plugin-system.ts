@@ -9,6 +9,7 @@ import type { Companion } from './companion-window'
 import type { CoreBus } from './core-events'
 import { startPluginEvents } from './plugin-events'
 import { createElectronPluginApi } from './plugins/api/electron'
+import type { SecretStore } from './plugins/api/secrets'
 import { createPluginHost, type PluginHost } from './plugins/host'
 import { panelBounds } from './plugins/panel-bounds'
 
@@ -18,6 +19,8 @@ export interface PluginSystem {
   pluginsDir: string
   // Deletes a removed plugin's data, settings and secrets.
   forgetData(id: string): Promise<void>
+  // Plugin secrets, for the settings the Hub shows.
+  secrets: SecretStore
   stop(): void
 }
 
@@ -73,6 +76,7 @@ export function startPluginSystem(
     host,
     pluginsDir,
     forgetData: (id) => api.forget(id),
+    secrets: api.secrets,
     stop() {
       stopEvents()
       host.stop()

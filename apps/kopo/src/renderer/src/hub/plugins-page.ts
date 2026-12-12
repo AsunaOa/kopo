@@ -16,6 +16,7 @@ import { maxPinned, movePinned, togglePinned } from '../../../shared/pins'
 import { problemLines } from '../../../shared/plugin-problem'
 import type { HubContext, View } from './controls'
 import { h } from './dom'
+import { settingsBlock } from './plugin-settings'
 
 const bridge = () => window.kopoHub
 
@@ -56,6 +57,8 @@ function resultText(result: PluginCommandResult, t: Translate): string[] {
       return [t('plugins.result.invalid')]
     case 'failed':
       return [t('plugins.result.failed')]
+    case 'noSecureStorage':
+      return [t('plugins.result.noSecureStorage')]
   }
 }
 
@@ -70,6 +73,8 @@ function icon(src: string, size = 28): HTMLElement {
 export function pluginsPage(ctx: HubContext): View {
   const { t } = ctx
   let data: HubPlugins | undefined
+  // Plugins whose settings are unfolded, kept across redraws.
+  const openSettings = new Set<string>()
 
   const message = h('div', { class: 'error', role: 'alert', hidden: '' })
   const install = h('button', { type: 'button', class: 'button primary' }, t('plugins.install'))
@@ -207,6 +212,7 @@ export function pluginsPage(ctx: HubContext): View {
         toggle,
       ),
       permissions,
+      settingsBlock(plugin, t, (command) => void send(command), openSettings),
       footer,
     )
   }
