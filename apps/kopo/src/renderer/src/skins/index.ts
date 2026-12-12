@@ -2,17 +2,16 @@
 // may keep state for the Kopo it draws.
 
 import type { Skin } from '@kopo/plugin-api'
+import type { SkinSetting } from '../../../shared/settings'
 import { createDefaultSkin } from './default'
 import { createLiquidSkin } from './liquid'
 import { createPixelSkin } from './pixel'
 
+// The ids must match `skinIds` in shared/settings.
 export const builtInSkins = {
   'kopo.default': createDefaultSkin,
   'kopo.liquid': createLiquidSkin,
   'kopo.pixel': createPixelSkin,
-} satisfies Record<string, () => Skin>
+} satisfies Record<SkinSetting, () => Skin>
 
 export type BuiltInSkinId = keyof typeof builtInSkins
-
-// The skin the companion draws until the Hub lets the user pick one (step 4.1).
-export const companionSkin: BuiltInSkinId = 'kopo.pixel'

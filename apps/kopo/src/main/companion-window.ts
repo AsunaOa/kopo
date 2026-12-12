@@ -5,6 +5,7 @@ import {
   companionSize,
   skinSizeLimits,
   type CompanionPose,
+  type CompanionSettings,
   type ExpressionRequest,
   type MenuEntry,
   type MenuCloseCommand,
@@ -33,6 +34,8 @@ export interface Companion {
   showMenuEntries(entries: MenuEntry[]): void
   say(text: string, durationMs: number): void
   showExpression(request: ExpressionRequest): void
+  // Language, skin, size and menu close mode. Sent again after a reload.
+  showSettings(settings: CompanionSettings): void
 }
 
 export interface CompanionOptions {
@@ -78,6 +81,7 @@ export function createCompanion(options: CompanionOptions): Companion {
   let dragging = false
   let bounds = win.getBounds()
   let menuEntries: MenuEntry[] = []
+  let settings: CompanionSettings | undefined
 
   win.setAlwaysOnTop(true, 'screen-saver')
   setInteractive(false)
@@ -136,6 +140,7 @@ export function createCompanion(options: CompanionOptions): Companion {
   })
   win.webContents.on('did-finish-load', () => {
     win.webContents.send(companionChannels.menuEntries, menuEntries)
+    if (settings) win.webContents.send(companionChannels.settings, settings)
   })
   ipcMain.on(companionChannels.setSkinSize, (event, width: unknown, height: unknown) => {
     if (!fromCompanion(event) || !isSkinLength(width) || !isSkinLength(height)) return
@@ -217,6 +222,10 @@ export function createCompanion(options: CompanionOptions): Companion {
     },
     showExpression(request) {
       if (!win.isDestroyed()) win.webContents.send(companionChannels.expression, request)
+    },
+    showSettings(next) {
+      settings = next
+      if (!win.isDestroyed()) win.webContents.send(companionChannels.settings, next)
     },
   }
 }

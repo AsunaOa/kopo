@@ -9,6 +9,7 @@ import {
   isMenuShown,
   menuPage,
   stepMenu,
+  type CloseMode,
   type MenuCloseReason,
   type MenuConfig,
   type MenuEvent,
@@ -53,6 +54,8 @@ export interface ArcMenuOptions {
 
 export interface ArcMenu {
   phase(): MenuState['phase']
+  setTranslator(t: Translate): void
+  setCloseMode(mode: CloseMode): void
   // Replaces the items. An open menu goes back to its first page.
   setItems(items: readonly MenuItem[]): void
   hasItems(): boolean
@@ -88,7 +91,8 @@ const nearMargin = 18
 const clickableFrom = 0.5
 
 export function createArcMenu(options: ArcMenuOptions): ArcMenu {
-  const config = options.config ?? defaultMenuConfig
+  let config = options.config ?? defaultMenuConfig
+  let t = options.t
   let items: readonly MenuItem[] = options.items ?? []
   let state = createMenuState()
   let page = 0
@@ -197,6 +201,12 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
 
   return {
     phase: () => state.phase,
+    setTranslator(next) {
+      t = next
+    },
+    setCloseMode(closeMode) {
+      config = { ...config, closeMode }
+    },
 
     setItems(next) {
       items = next
@@ -292,7 +302,7 @@ export function createArcMenu(options: ArcMenuOptions): ArcMenu {
         const pose = iconPose(icon, anchor, place)
         drawIcon(ctx, { item, pose, isArrow: item === nextPageItem })
         if (index === highlighted && pose.glow > 0.05)
-          label = { text: item === nextPageItem ? options.t('arc.next') : item.label, at: pose }
+          label = { text: item === nextPageItem ? t('arc.next') : item.label, at: pose }
       }
       if (label) drawLabel(ctx, label.text, label.at, placement.canvas)
     },

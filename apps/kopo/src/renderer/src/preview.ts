@@ -13,7 +13,8 @@ import {
   setScreenPosition,
   type AnimatorState,
 } from './animation/animator'
-import { builtInSkins, companionSkin, type BuiltInSkinId } from './skins'
+import { defaultSettings } from '../../shared/settings'
+import { builtInSkins, type BuiltInSkinId } from './skins'
 import { createStage, type Stage } from './stage'
 
 const cell = { width: 150, height: 150 }
@@ -31,7 +32,7 @@ const tileModes = [
   'petted',
 ] as const
 
-let skinId: BuiltInSkinId = companionSkin
+let skinId: BuiltInSkinId = defaultSettings.skin
 const makeSkin = (): Skin => builtInSkins[skinId]()
 
 interface Tile {

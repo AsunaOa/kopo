@@ -4,6 +4,7 @@ import {
   companionChannels,
   type CompanionBridge,
   type CompanionPose,
+  type CompanionSettings,
   type ExpressionRequest,
   type MenuEntry,
   menuKeys,
@@ -77,6 +78,11 @@ const bridge: CompanionBridge = {
   onExpression(handler) {
     ipcRenderer.on(companionChannels.expression, (_event, request: ExpressionRequest) =>
       handler(request),
+    )
+  },
+  onSettings(handler) {
+    ipcRenderer.on(companionChannels.settings, (_event, settings: CompanionSettings) =>
+      handler(settings),
     )
   },
 }

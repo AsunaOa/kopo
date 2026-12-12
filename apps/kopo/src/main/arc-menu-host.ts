@@ -1,7 +1,7 @@
 // The main process side of the arc menu. The menu itself lives in the
 // companion renderer, whose window never takes the keyboard focus and lets
 // clicks through outside its shapes. So this side:
-// - registers the global shortcut that opens and closes the menu,
+// - opens and closes the menu from the global shortcut (registered in shortcuts.ts),
 // - takes Escape while the menu is open, and the arrow keys and Enter while a
 //   menu opened from the keyboard is shown, and passes them on,
 // - closes the menu on a click elsewhere,
@@ -16,11 +16,10 @@ import type { KopoDriver } from './kopo-driver'
 
 export interface ArcMenuHost {
   setOpen(open: boolean, keys: boolean): void
+  // The menu shortcut was pressed.
+  toggle(): void
   stop(): void
 }
-
-// Configurable from the Hub later (4.1).
-export const defaultMenuShortcut = 'Alt+Space'
 
 const escape = 'Escape'
 const navigation: Record<string, MenuKey> = {
@@ -35,7 +34,6 @@ export function createArcMenuHost(
   companion: Companion,
   bus: CoreBus,
   driver: KopoDriver,
-  shortcut: string = defaultMenuShortcut,
 ): ArcMenuHost {
   let open = false
   let keys = false
@@ -69,15 +67,6 @@ export function createArcMenuHost(
     }
   }
 
-  const shortcutTaken = globalShortcut.register(shortcut, () => {
-    // The menu wakes Kopo up when it opens.
-    if (!open && driver.isSleeping()) driver.setSleeping(false)
-    companion.sendMenuKey('toggle')
-  })
-  if (!shortcutTaken) {
-    console.warn(`Could not register ${shortcut} to open the arc menu: another app uses it.`)
-  }
-
   const offPress = bus.on('mouse.pressed', () => {
     // A press over Kopo or an icon is the renderer's business.
     if (open && !companion.isInteractive()) companion.closeMenu('outside')
@@ -87,10 +76,14 @@ export function createArcMenuHost(
 
   return {
     setOpen,
+    toggle() {
+      // The menu wakes Kopo up when it opens.
+      if (!open && driver.isSleeping()) driver.setSleeping(false)
+      companion.sendMenuKey('toggle')
+    },
     stop() {
       offPress()
       setOpen(false, false)
-      if (shortcutTaken) globalShortcut.unregister(shortcut)
     },
   }
 }

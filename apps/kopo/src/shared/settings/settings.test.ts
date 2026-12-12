@@ -7,7 +7,6 @@ import {
   migrateSettings,
   normalizeShortcut,
   settingsSchemaVersion,
-  shortcutLabel,
   toFile,
   type KeyPress,
 } from '.'
@@ -222,11 +221,5 @@ describe('captureShortcut', () => {
     expect(captureShortcut(press({ key: ';', code: 'Semicolon', ctrlKey: true }))).toEqual({
       kind: 'unsupported',
     })
-  })
-})
-
-describe('shortcutLabel', () => {
-  it('spaces the parts', () => {
-    expect(shortcutLabel('Ctrl+Shift+K')).toBe('Ctrl + Shift + K')
   })
 })

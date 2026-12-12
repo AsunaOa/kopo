@@ -136,8 +136,3 @@ export function captureShortcut(press: KeyPress): CaptureResult {
   }
   return { kind: 'shortcut', value }
 }
-
-// For display: "Alt + Space".
-export function shortcutLabel(value: string): string {
-  return value.split('+').join(' + ')
-}

@@ -4,7 +4,13 @@
 
 import { screen } from 'electron'
 import { arcBounds } from '../shared/arc-layout'
-import { createBehaviourState, step, type BehaviourEvent } from '../shared/behaviour'
+import {
+  createBehaviourState,
+  defaultBehaviourConfig,
+  step,
+  type BehaviourConfig,
+  type BehaviourEvent,
+} from '../shared/behaviour'
 import { companionSize, kopoSize } from '../shared/companion'
 import type { Rect, Size, Vec } from '../shared/geometry'
 import type { Companion } from './companion-window'
@@ -21,6 +27,8 @@ export interface KopoDriver {
   setSize(size: Size): void
   // Kopo stands still while the arc menu is open.
   setMenuOpen(open: boolean): void
+  // Off: Kopo no longer starts walking on its own (the "walks" setting).
+  setWalks(walks: boolean): void
   stop(): void
 }
 
@@ -43,6 +51,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
   let menuArea: Rect | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  let config: BehaviourConfig = defaultBehaviourConfig
 
   function feed(event: BehaviourEvent): void {
     if (stopped) return
@@ -50,7 +59,7 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     const previous = state.mode
     const previousFacing = state.facing
     const previousBounces = state.bounces
-    state = step(state, event, (now - lastStep) / 1000)
+    state = step(state, event, (now - lastStep) / 1000, config)
     lastStep = now
 
     const next = windowBoundsForFeet(state.position, companionSize)
@@ -138,6 +147,9 @@ export function createKopoDriver({ companion, bus, input }: KopoDriverOptions): 
     },
     setMenuOpen(open) {
       if (open !== state.menuOpen) feed({ type: 'menu', open })
+    },
+    setWalks(walks) {
+      config = walks ? defaultBehaviourConfig : { ...defaultBehaviourConfig, walkChance: 0 }
     },
     setSize(size) {
       if (size.width !== state.size.width || size.height !== state.size.height) {

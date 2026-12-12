@@ -5,9 +5,10 @@
 import type { KopoMode, Skin } from '@kopo/plugin-api'
 import type { Mode } from '../../shared/behaviour'
 import { isDrag } from '../../shared/drag'
-import type { Rect, Vec } from '../../shared/geometry'
+import type { Rect, Size, Vec } from '../../shared/geometry'
 import { hitTest, type HitRegion } from '../../shared/hit-test'
 import { createTranslator, resolveLocale } from '../../shared/i18n'
+import { defaultSettings, kopoScales } from '../../shared/settings'
 import {
   advanceAnimator,
   bounce,
@@ -21,7 +22,7 @@ import {
 } from './animation/animator'
 import { createArcMenu } from './menu/controller'
 import { menuItemsFrom, type MenuItem } from './menu/items'
-import { builtInSkins, companionSkin } from './skins'
+import { builtInSkins } from './skins'
 import { drawBubble, showBubble, stepBubble, type Bubble } from './speech-bubble'
 import { createStage } from './stage'
 
@@ -29,8 +30,16 @@ const bridge = window.kopoCompanion
 const stage = createStage()
 document.body.append(stage.canvas)
 
-const skin: Skin = builtInSkins[companionSkin]()
-bridge.setSkinSize(skin.size)
+// The skin and its size come from the settings, which the main process
+// sends right after load.
+let skin: Skin = builtInSkins[defaultSettings.skin]()
+let scale = kopoScales[defaultSettings.size]
+
+// Kopo's box on screen: the skin's size times the size setting.
+function kopoSize(): Size {
+  return { width: skin.size.width * scale, height: skin.size.height * scale }
+}
+bridge.setSkinSize(kopoSize())
 
 let animator: AnimatorState = createAnimator()
 let lastBounces: number | undefined
@@ -48,6 +57,7 @@ let bubble: Bubble | undefined
 let menuArea: Rect = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
 
 const menu = createArcMenu({
+  // Until the settings arrive.
   t: createTranslator(resolveLocale(navigator.language)),
   onOpenChange(open, keys) {
     bridge.setMenuOpen(open, keys)
@@ -68,7 +78,7 @@ function feet(): Vec {
 }
 
 function kopoRegion(): HitRegion {
-  const { width, height } = skin.size
+  const { width, height } = kopoSize()
   const radius = Math.min(width, height) / 2
   return { kind: 'circle', x: feet().x, y: feet().y - height / 2, radius }
 }
@@ -94,7 +104,7 @@ function canOpenMenu(): boolean {
 }
 
 function placeMenu(): void {
-  const { width, height } = skin.size
+  const { width, height } = kopoSize()
   menu.setPlacement({
     anchor: { x: feet().x, y: feet().y - height / 2 },
     kopoRadius: Math.max(width, height) / 2,
@@ -105,7 +115,7 @@ function placeMenu(): void {
 
 // Where the eyes roughly are, to aim the gaze from.
 function eyes(): Vec {
-  return { x: feet().x, y: feet().y - skin.size.height * 0.45 }
+  return { x: feet().x, y: feet().y - kopoSize().height * 0.45 }
 }
 
 function resize(): void {
@@ -134,14 +144,14 @@ function animate(now: number): void {
   if (animator.mode !== 'sleep' || menu.phase() !== 'closed' || bubble || now - lastDrawn > 50) {
     lastDrawn = now
     stage.clear()
-    stage.draw(skin, frameOf(animator), feet().x, feet().y)
+    stage.draw(skin, frameOf(animator), feet().x, feet().y, scale)
     stage.paint((ctx) => {
       // The menu takes the space above Kopo while it is open.
       if (bubble && menu.phase() === 'closed') {
         drawBubble(
           ctx,
           bubble,
-          { x: feet().x, y: feet().y - skin.size.height },
+          { x: feet().x, y: feet().y - kopoSize().height },
           {
             width: window.innerWidth,
             height: window.innerHeight,
@@ -284,6 +294,14 @@ bridge.onSay(({ text, durationMs }) => {
 })
 bridge.onExpression(({ expression, durationMs }) => {
   animator = showExpression(animator, expression, durationMs / 1000)
+})
+bridge.onSettings((settings) => {
+  menu.setTranslator(createTranslator(settings.locale))
+  menu.setCloseMode(settings.closeMode)
+  const id = settings.skin in builtInSkins ? settings.skin : defaultSettings.skin
+  if (id !== skin.id) skin = builtInSkins[id]()
+  if (Number.isFinite(settings.scale) && settings.scale > 0) scale = settings.scale
+  bridge.setSkinSize(kopoSize())
 })
 
 resize()

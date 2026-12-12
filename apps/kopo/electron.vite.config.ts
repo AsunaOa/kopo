@@ -4,6 +4,7 @@ import { defineConfig } from 'electron-vite'
 const preloads = {
   index: resolve(__dirname, 'src/preload/index.ts'),
   plugin: resolve(__dirname, 'src/preload/plugin.ts'),
+  hub: resolve(__dirname, 'src/preload/hub.ts'),
 }
 
 export default defineConfig(({ mode }) => {
@@ -34,9 +35,19 @@ export default defineConfig(({ mode }) => {
       },
     },
     preload: {
-      // The companion's bridge and the plugin runtimes' `window.kopo`.
+      // The companion's and the Hub's bridges, and the plugin runtimes' `window.kopo`.
       build: { rollupOptions: { input: preloads } },
     },
-    renderer: {},
+    // The companion and the Hub. preview.html is dev only and not built.
+    renderer: {
+      build: {
+        rollupOptions: {
+          input: {
+            index: resolve(__dirname, 'src/renderer/index.html'),
+            hub: resolve(__dirname, 'src/renderer/hub.html'),
+          },
+        },
+      },
+    },
   }
 })

@@ -3,6 +3,8 @@
 import type { KopoExpression } from '@kopo/plugin-api/api'
 import type { Facing, Mode } from './behaviour'
 import type { Rect, Size } from './geometry'
+import type { Locale } from './i18n'
+import type { CloseModeSetting, SkinSetting } from './settings'
 
 export const companionSize = { width: 360, height: 300 } as const
 
@@ -38,6 +40,7 @@ export const companionChannels = {
   runAction: 'companion:run-action',
   say: 'companion:say',
   expression: 'companion:expression',
+  settings: 'companion:settings',
 } as const
 
 // Why the main process asks the renderer to close the arc menu.
@@ -64,6 +67,15 @@ export interface SpeechBubble {
 export interface ExpressionRequest {
   expression: KopoExpression
   durationMs: number
+}
+
+// The settings the companion renderer needs. Sent at load and on change.
+export interface CompanionSettings {
+  locale: Locale
+  skin: SkinSetting
+  // Multiplies the skin's size.
+  scale: number
+  closeMode: CloseModeSetting
 }
 
 // What the preload exposes to the companion renderer as `window.kopoCompanion`.
@@ -99,4 +111,5 @@ export interface CompanionBridge {
   runAction(key: string): void
   onSay(handler: (bubble: SpeechBubble) => void): void
   onExpression(handler: (request: ExpressionRequest) => void): void
+  onSettings(handler: (settings: CompanionSettings) => void): void
 }

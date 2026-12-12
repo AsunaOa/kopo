@@ -5,9 +5,24 @@ import type { Companion } from './companion-window'
 
 const iconColor = { r: 126, g: 206, b: 190 }
 
-export function createTray(companion: Companion, t: Translate, quit: () => void): Tray {
+export interface KopoTray {
+  // Rebuilds the texts in another language.
+  setTranslator(t: Translate): void
+  destroy(): void
+}
+
+export interface TrayActions {
+  openHub(): void
+  quit(): void
+}
+
+export function createTray(
+  companion: Companion,
+  initial: Translate,
+  actions: TrayActions,
+): KopoTray {
   const tray = new Tray(trayIcon())
-  tray.setToolTip(t('app.name'))
+  let t = initial
 
   function toggle(): void {
     if (companion.isVisible()) companion.hide()
@@ -16,11 +31,14 @@ export function createTray(companion: Companion, t: Translate, quit: () => void)
   }
 
   function refreshMenu(): void {
+    if (tray.isDestroyed()) return
+    tray.setToolTip(t('app.name'))
     tray.setContextMenu(
       Menu.buildFromTemplate([
+        { label: t('menu.openHub'), click: actions.openHub },
         { label: companion.isVisible() ? t('tray.hide') : t('tray.show'), click: toggle },
         { type: 'separator' },
-        { label: t('menu.quit'), click: quit },
+        { label: t('menu.quit'), click: actions.quit },
       ]),
     )
   }
@@ -29,7 +47,13 @@ export function createTray(companion: Companion, t: Translate, quit: () => void)
   companion.window.on('show', refreshMenu)
   companion.window.on('hide', refreshMenu)
   refreshMenu()
-  return tray
+  return {
+    setTranslator(next) {
+      t = next
+      refreshMenu()
+    },
+    destroy: () => tray.destroy(),
+  }
 }
 
 // A plain circle drawn in code, at 1x and 2x, until Kopo has a real icon.

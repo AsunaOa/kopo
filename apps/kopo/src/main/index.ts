@@ -1,27 +1,38 @@
-import { app, Menu, type Tray } from 'electron'
-import { createTranslator, resolveLocale, type Translate } from '../shared/i18n'
+import { app, Menu } from 'electron'
+import { join } from 'node:path'
+import type { CompanionSettings } from '../shared/companion'
+import type { HubChangeResult, HubState } from '../shared/hub'
+import { createTranslator, type Translate } from '../shared/i18n'
+import { appLocale, kopoScales, type AppLocale, type AppSettings } from '../shared/settings'
 import { createArcMenuHost, type ArcMenuHost } from './arc-menu-host'
 import { createCompanion, type Companion } from './companion-window'
 import type { CoreEvents } from './core-events'
 import { createEventBus } from './event-bus'
+import { createHubWindow, type HubWindow } from './hub-window'
 import { createInputService, type InputService } from './input'
 import { createKopoDriver, type KopoDriver } from './kopo-driver'
+import { applyLaunchAtStartup, launchAtStartupAvailable } from './launch-at-startup'
 import { startPluginSystem, type PluginSystem } from './plugin-system'
 import { registerPluginScheme } from './plugins/runtime'
-import { createTray } from './tray'
+import { openSettingsFile } from './settings/settings-file'
+import { createShortcuts, type Shortcuts } from './shortcuts'
+import { createTray, type KopoTray } from './tray'
 
 let companion: Companion | undefined
 let driver: KopoDriver | undefined
 let input: InputService | undefined
 let arcMenu: ArcMenuHost | undefined
 let plugins: PluginSystem | undefined
+let shortcuts: Shortcuts | undefined
+let hub: HubWindow | undefined
 // Kept here so the tray icon is not garbage collected.
-let tray: Tray | undefined
+let tray: KopoTray | undefined
 
 function showCompanionMenu(t: Translate): void {
   if (!companion || !driver) return
   const current = driver
   Menu.buildFromTemplate([
+    { label: t('menu.openHub'), click: () => hub?.open() },
     {
       label: current.isSleeping() ? t('menu.wake') : t('menu.sleep'),
       click: () => current.setSleeping(!current.isSleeping()),
@@ -29,6 +40,15 @@ function showCompanionMenu(t: Translate): void {
     { type: 'separator' },
     { label: t('menu.quit'), click: () => app.quit() },
   ]).popup({ window: companion.window })
+}
+
+function companionSettings(settings: AppSettings, locale: AppLocale): CompanionSettings {
+  return {
+    locale: locale.ui,
+    skin: settings.skin,
+    scale: kopoScales[settings.size],
+    closeMode: settings.menuCloseMode,
+  }
 }
 
 // In development, KOPO_USER_DATA points Kopo at another profile (to try
@@ -42,11 +62,19 @@ if (!app.requestSingleInstanceLock()) {
   // Before ready: kopo-plugin:// must be known as a secure, standard scheme.
   registerPluginScheme()
 
-  // Launching Kopo again brings the running one back instead of starting a second.
-  app.on('second-instance', () => companion?.show())
+  // Launching Kopo again brings the running one back, with the Hub, instead
+  // of starting a second.
+  app.on('second-instance', () => {
+    companion?.show()
+    hub?.open()
+  })
 
-  void app.whenReady().then(() => {
-    const t = createTranslator(resolveLocale(app.getLocale()))
+  void app.whenReady().then(async () => {
+    const settingsFile = await openSettingsFile(join(app.getPath('userData'), 'settings.json'))
+    let settings = settingsFile.get()
+    let locale = appLocale(settings.language, app.getLocale())
+    let t = createTranslator(locale.ui)
+
     const bus = createEventBus<CoreEvents>()
     companion = createCompanion({
       onContextMenu: () => showCompanionMenu(t),
@@ -62,16 +90,77 @@ if (!app.requestSingleInstanceLock()) {
           .catch((error: unknown) => console.error(`Action ${key} failed:`, error))
       },
     })
-    input = createInputService(bus, 30)
+    companion.showSettings(companionSettings(settings, locale))
+    input = createInputService(bus, 30, settings.keyboardActivity)
     driver = createKopoDriver({ companion, bus, input })
+    driver.setWalks(settings.walks)
     arcMenu = createArcMenuHost(companion, bus, driver)
-    tray = createTray(companion, t, () => app.quit())
-    plugins = startPluginSystem(companion, bus, () => app.getLocale())
+
+    const hubState = (): HubState => ({
+      settings,
+      locale: locale.ui,
+      shortcuts: shortcuts?.status() ?? { menu: 'off', hub: 'off' },
+      launchAtStartupAvailable: launchAtStartupAvailable(),
+      activityHookAvailable: input?.activityHookAvailable() ?? false,
+      version: app.getVersion(),
+    })
+    hub = createHubWindow({
+      state: hubState,
+      async change(key, value): Promise<HubChangeResult> {
+        try {
+          const result = await settingsFile.change(key, value)
+          return result.ok ? { ok: true } : result
+        } catch (error) {
+          console.error('Could not save settings.json:', error)
+          return { ok: false, reason: 'failed' }
+        }
+      },
+      onCapture: (capturing) => shortcuts?.suspend(capturing),
+      title: () => t('hub.title'),
+    })
+    shortcuts = createShortcuts({
+      menu: () => arcMenu?.toggle(),
+      hub: () => hub?.open(),
+    })
+    shortcuts.apply(settings.menuShortcut, settings.hubShortcut)
+    shortcuts.onStatus(() => hub?.refresh())
+
+    tray = createTray(companion, t, { openHub: () => hub?.open(), quit: () => app.quit() })
+    plugins = startPluginSystem(companion, bus, () => locale.plugins)
+
+    // Every setting applies right away.
+    settingsFile.onChange((next, previous) => {
+      settings = next
+      const nextLocale = appLocale(next.language, app.getLocale())
+      if (nextLocale.ui !== locale.ui) {
+        t = createTranslator(nextLocale.ui)
+        tray?.setTranslator(t)
+      }
+      if (nextLocale.plugins !== locale.plugins) plugins?.host.localeChanged(nextLocale.plugins)
+      locale = nextLocale
+      companion?.showSettings(companionSettings(next, locale))
+      if (
+        next.menuShortcut !== previous.menuShortcut ||
+        next.hubShortcut !== previous.hubShortcut
+      ) {
+        shortcuts?.apply(next.menuShortcut, next.hubShortcut)
+      }
+      if (next.keyboardActivity !== previous.keyboardActivity) {
+        input?.setActivityHook(next.keyboardActivity)
+      }
+      if (next.walks !== previous.walks) driver?.setWalks(next.walks)
+      if (next.launchAtStartup !== previous.launchAtStartup) {
+        applyLaunchAtStartup(next.launchAtStartup)
+      }
+      hub?.refresh()
+    })
   })
 
   app.on('before-quit', () => {
     // Remove the icon right away so Windows does not leave a ghost in the tray.
     tray?.destroy()
+    shortcuts?.stop()
+    hub?.stop()
     // Stop the keyboard hook, or its thread can keep the process alive.
     arcMenu?.stop()
     driver?.stop()
