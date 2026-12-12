@@ -216,6 +216,18 @@ describe('secrets', () => {
     expect(file.value).toBeUndefined()
   })
 
+  it('removes every secret of one plugin only', async () => {
+    const file = memoryFile()
+    const secrets = createSecretStore(file, cipher())
+    await secrets.set('dev.a', 'one', '1')
+    await secrets.set('dev.a', 'two', '2')
+    await secrets.set('dev.ab', 'one', '3')
+    await secrets.removeAll('dev.a')
+    expect(await secrets.get('dev.a', 'one')).toBeUndefined()
+    expect(await secrets.get('dev.a', 'two')).toBeUndefined()
+    expect(await secrets.get('dev.ab', 'one')).toBe('3')
+  })
+
   it('checks keys and values', async () => {
     const secrets = createSecretStore(memoryFile(), cipher())
     expect(await code(secrets.set('dev.a', '', 'x'))).toBe('invalid')

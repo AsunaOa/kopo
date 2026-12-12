@@ -14,6 +14,10 @@ import { panelBounds } from './plugins/panel-bounds'
 
 export interface PluginSystem {
   host: PluginHost
+  // userData/plugins, where the Hub installs plugins.
+  pluginsDir: string
+  // Deletes a removed plugin's data, settings and secrets.
+  forgetData(id: string): Promise<void>
   stop(): void
 }
 
@@ -29,13 +33,16 @@ export function startPluginSystem(
   companion: Companion,
   bus: CoreBus,
   locale: () => string,
+  // Plugins were added, removed, enabled or pinned.
+  onChanged?: () => void,
 ): PluginSystem {
   const userData = app.getPath('userData')
+  const pluginsDir = join(userData, 'plugins')
   const api = createElectronPluginApi(userData, companion, locale)
   const host = createPluginHost({
     sources: [
       { dir: builtInPluginsDir(), builtIn: true },
-      { dir: join(userData, 'plugins'), builtIn: false },
+      { dir: pluginsDir, builtIn: false },
     ],
     statePath: join(userData, 'plugin-state.json'),
     preload: join(__dirname, '../preload/plugin.js'),
@@ -53,6 +60,7 @@ export function startPluginSystem(
       return panelBounds(kopo, size, screen.getDisplayMatching(bounds).workArea)
     },
     onMenuChanged: (entries) => companion.showMenuEntries(entries),
+    onChanged,
   })
   host.start().catch((error: unknown) => console.error('Plugins did not start:', error))
   const stopEvents = startPluginEvents({
@@ -63,6 +71,8 @@ export function startPluginSystem(
 
   return {
     host,
+    pluginsDir,
+    forgetData: (id) => api.forget(id),
     stop() {
       stopEvents()
       host.stop()

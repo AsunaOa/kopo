@@ -60,6 +60,8 @@ export interface SettingsStore {
   get(manifest: PluginManifest, key: unknown): Promise<SettingValue>
   // For the Hub. Returns the value that was stored.
   set(manifest: PluginManifest, key: string, value: unknown): Promise<SettingValue>
+  // Drops what is kept in memory for a removed plugin.
+  forget(id: string): void
 }
 
 export function createSettingsStore(fileFor: (id: string) => JsonFile): SettingsStore {
@@ -96,6 +98,9 @@ export function createSettingsStore(fileFor: (id: string) => JsonFile): Settings
       stored[setting.key] = value
       await fileFor(manifest.id).write(stored)
       return value
+    },
+    forget(id) {
+      cache.delete(id)
     },
   }
 }

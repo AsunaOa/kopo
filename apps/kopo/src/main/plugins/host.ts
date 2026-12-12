@@ -8,6 +8,8 @@ import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MenuEntry } from '../../shared/companion'
+import { orderMenu } from '../../shared/pins'
+import { createJsonFile } from '../json-file'
 import type { Rect, Size } from '../../shared/geometry'
 import {
   isPluginMethod,
@@ -23,7 +25,15 @@ import type { SettingsStore } from './api/settings'
 import { authorize } from './broker'
 import { describeProblem, discoverPlugins, type FoundPlugin, type PluginSource } from './discovery'
 import { panelSize } from './panel-bounds'
-import { parsePluginState, pluginAccess, type PluginAccess, type PluginState } from './plugin-state'
+import {
+  emptyPluginState,
+  parsePluginState,
+  pluginAccess,
+  withAccess,
+  withoutPlugin,
+  type PluginAccess,
+  type PluginState,
+} from './plugin-state'
 import { pluginOrigin } from './plugin-url'
 import { openPanelWindow, startRuntime, type PageOptions, type PluginPage } from './runtime'
 
@@ -42,6 +52,8 @@ export interface PluginHostOptions {
   placePanel?(size: Size): Rect
   // The plugin actions changed (plugins started, enabled or unloaded).
   onMenuChanged?(entries: MenuEntry[]): void
+  // Plugins were added, removed, enabled, disabled or pinned (for the Hub).
+  onChanged?(): void
   log?(message: string): void
   onConsole?(id: string, level: string, message: string): void
 }
@@ -51,6 +63,8 @@ export interface PluginInfo {
   dir: string
   builtIn: boolean
   enabled: boolean
+  // Declared in the manifest and accepted by the user.
+  granted: string[]
   running: boolean
   manifest: PluginManifest
 }
@@ -83,6 +97,20 @@ export interface PluginHost {
   stopPlugin(id: string): void
   // Stops the plugin and forgets it until the next `start`.
   unload(id: string): void
+  // The icons of a plugin's actions as data: URLs, by action id.
+  icons(id: string): Promise<Record<string, string>>
+  // The user's decision: enabled or not, and the permissions accepted (cut
+  // down to what the manifest declares). Saved in plugin-state.json.
+  setAccess(id: string, enabled: boolean, granted: readonly string[]): Promise<void>
+  // A plugin just installed (disabled until the user accepts it).
+  add(plugin: Extract<FoundPlugin, { ok: true }>): void
+  // Stops a plugin and forgets it and the user's decisions about it, for good.
+  forget(id: string): Promise<void>
+  // Drops a folder that could not be loaded from `problems` (it was deleted).
+  dropProblem(dir: string): void
+  // Arc menu entries shown first, in order.
+  pinned(): string[]
+  setPinned(keys: readonly string[]): Promise<void>
   stop(): void
 }
 
@@ -116,6 +144,18 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
   // known: never from anything the plugin sends.
   const pages = new Map<number, { id: string; page: PluginPage }>()
   let found: FoundPlugin[] = []
+  let state: PluginState = emptyPluginState
+  const stateFile = createJsonFile(options.statePath)
+
+  function saveState(next: PluginState): Promise<void> {
+    state = next
+    return stateFile.write(next)
+  }
+
+  function changed(): void {
+    menuChanged()
+    options.onChanged?.()
+  }
 
   const handlers: Partial<Record<PluginMethod, CallHandler>> = {
     ...options.api?.handlers,
@@ -274,7 +314,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
   async function menuEntries(): Promise<MenuEntry[]> {
     const enabled = [...entries]
       .filter(([, entry]) => entry.access.enabled)
-      // Built-in plugins first, then by id, until the Hub lets the user order them (4.2).
+      // Built-in plugins first, then by id; pinned actions go first below.
       .sort(([a, x], [b, y]) => Number(y.builtIn) - Number(x.builtIn) || a.localeCompare(b))
     const result: MenuEntry[] = []
     for (const [id, entry] of enabled) {
@@ -286,7 +326,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
         })
       }
     }
-    return result
+    return orderMenu(result, state.pinned)
   }
 
   function menuChanged(): void {
@@ -314,7 +354,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
 
   return {
     async start() {
-      const state = await readState(options.statePath)
+      state = await readState(options.statePath)
       found = await discoverPlugins(options.sources)
       for (const plugin of found) {
         if (!plugin.ok) {
@@ -349,6 +389,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
         dir: entry.dir,
         builtIn: entry.builtIn,
         enabled: entry.access.enabled,
+        granted: [...entry.access.granted],
         running: entry.runtime !== undefined,
         manifest: entry.manifest,
       }))
@@ -399,7 +440,66 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
       stopRuntime(id, entry)
       entries.delete(id)
       log(`${id} unloaded`)
-      menuChanged()
+      changed()
+    },
+    async icons(id) {
+      const entry = entries.get(id)
+      const result: Record<string, string> = {}
+      for (const action of entry?.manifest.contributes.actions ?? []) {
+        result[action.id] = await iconUrl(entry!.dir, action.icon)
+      }
+      return result
+    },
+    async setAccess(id, enabled, granted) {
+      const entry = entries.get(id)
+      if (!entry) throw new Error(`No plugin ${id}`)
+      const stored = { enabled, granted: [...granted] }
+      await saveState(withAccess(state, id, stored))
+      const wasEnabled = entry.access.enabled
+      // Calls check `access` each time, so a revoked permission stops working now.
+      entry.access = pluginAccess(entry.manifest, entry.builtIn, stored)
+      if (!enabled) {
+        closePanel(entry)
+        stopRuntime(id, entry)
+      } else if (!wasEnabled && entry.manifest.activation.includes('onStartup')) {
+        activate(id).catch((error: unknown) => log(`${id} did not start: ${String(error)}`))
+      }
+      log(`${id} ${enabled ? 'enabled' : 'disabled'} (${entry.access.granted.size} permission(s))`)
+      changed()
+    },
+    add(plugin) {
+      const { manifest, dir, builtIn } = plugin
+      if (entries.has(manifest.id)) throw new Error(`${manifest.id} is already loaded`)
+      entries.set(manifest.id, {
+        dir,
+        builtIn,
+        manifest,
+        access: pluginAccess(manifest, builtIn, state.plugins[manifest.id]),
+      })
+      found.push(plugin)
+      log(`${manifest.id} installed`)
+      changed()
+    },
+    async forget(id) {
+      const entry = entries.get(id)
+      if (entry) {
+        closePanel(entry)
+        stopRuntime(id, entry)
+        entries.delete(id)
+        found = found.filter((plugin) => plugin.dir !== entry.dir)
+      }
+      await saveState(withoutPlugin(state, id))
+      log(`${id} removed`)
+      changed()
+    },
+    dropProblem(dir) {
+      found = found.filter((plugin) => plugin.ok || plugin.dir !== dir)
+      options.onChanged?.()
+    },
+    pinned: () => [...state.pinned],
+    async setPinned(keys) {
+      await saveState({ ...state, pinned: [...keys] })
+      changed()
     },
     stop() {
       for (const [id, entry] of entries) {

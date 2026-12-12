@@ -33,11 +33,16 @@ function setUp() {
     set: vi.fn(() => Promise.resolve()),
     remove: vi.fn(() => Promise.resolve()),
   }
-  const settings: SettingsStore = { get: vi.fn(() => Promise.resolve(25)), set: vi.fn() }
+  const settings: SettingsStore = {
+    get: vi.fn(() => Promise.resolve(25)),
+    set: vi.fn(),
+    forget: vi.fn(),
+  }
   const secrets: SecretStore = {
     get: vi.fn(() => Promise.resolve('sk')),
     set: vi.fn(() => Promise.resolve()),
     remove: vi.fn(() => Promise.resolve()),
+    removeAll: vi.fn(() => Promise.resolve()),
   }
   const net: NetProxy = {
     fetch: vi.fn(() =>

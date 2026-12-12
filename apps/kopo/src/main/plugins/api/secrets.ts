@@ -16,6 +16,8 @@ export interface SecretStore {
   get(id: string, key: unknown): Promise<string | undefined>
   set(id: string, key: unknown, value: unknown): Promise<void>
   remove(id: string, key: unknown): Promise<void>
+  // Every secret of a removed plugin.
+  removeAll(id: string): Promise<void>
 }
 
 interface SecretsFile {
@@ -66,6 +68,13 @@ export function createSecretStore(file: JsonFile, cipher: Cipher): SecretStore {
       const stored = await data()
       if (!Object.hasOwn(stored.secrets, name)) return
       delete stored.secrets[name]
+      await file.write(stored)
+    },
+    async removeAll(id) {
+      const stored = await data()
+      const names = Object.keys(stored.secrets).filter((name) => name.startsWith(`${id}/`))
+      if (names.length === 0) return
+      for (const name of names) delete stored.secrets[name]
       await file.write(stored)
     },
   }

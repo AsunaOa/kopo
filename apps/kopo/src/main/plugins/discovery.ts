@@ -1,7 +1,8 @@
 // Finds plugins: each folder with a kopo-plugin.json in one of the plugin
 // folders. Reads and validates, starts nothing.
 
-import { parseManifest, type ManifestIssue, type PluginManifest } from '@kopo/plugin-api/manifest'
+import { parseManifest, type PluginManifest } from '@kopo/plugin-api/manifest'
+import type { PluginProblem } from '../../shared/plugin-problem'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -13,13 +14,7 @@ export interface PluginSource {
   builtIn: boolean
 }
 
-export type PluginProblem =
-  | { kind: 'noManifest' }
-  | { kind: 'manifest'; errors: ManifestIssue[] }
-  // A file named in the manifest is not in the folder.
-  | { kind: 'missingFile'; path: string }
-  // Another folder already has a plugin with this id.
-  | { kind: 'duplicate'; id: string }
+export type { PluginProblem }
 
 export type FoundPlugin =
   | { ok: true; dir: string; builtIn: boolean; manifest: PluginManifest }
