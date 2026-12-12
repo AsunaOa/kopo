@@ -1,0 +1,41 @@
+{
+  "id": "kopo.timer",
+  "name": "Timer",
+  "version": "1.0.0",
+  "author": "Asuna",
+  "description": "A timer in the arc menu. Kopo tells you when time is up.",
+  "kopoApi": "^1.1",
+  "main": "main.js",
+  "activation": ["onStartup"],
+  "permissions": ["notifications"],
+  "contributes": {
+    "actions": [
+      { "id": "quick", "title": "Quick timer", "icon": "quick.svg", "kind": "instant" },
+      {
+        "id": "panel",
+        "title": "Timer",
+        "icon": "icon.svg",
+        "kind": "panel",
+        "panel": "panel.html"
+      }
+    ],
+    "settings": [
+      {
+        "key": "minutes",
+        "type": "number",
+        "label": "Quick timer length (minutes)",
+        "description": "Used by Quick timer, and filled in the panel.",
+        "default": 25,
+        "min": 1,
+        "max": 600
+      },
+      {
+        "key": "notify",
+        "type": "boolean",
+        "label": "Show a notification when time is up",
+        "description": "Kopo always says it in a bubble too.",
+        "default": true
+      }
+    ]
+  }
+}
