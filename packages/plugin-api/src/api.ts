@@ -106,8 +106,8 @@ export interface KopoEvents {
   on<E extends KopoEventName>(event: E, handler: (payload: KopoEventMap[E]) => void): Unsubscribe
 }
 
-// Timers driven by the core, so they keep time while the hidden runtime is
-// throttled. Ids are only valid for the matching clear function.
+// Timers that keep time in the hidden runtime: Kopo never throttles plugin
+// pages. Ids are only valid for the matching clear function.
 export interface KopoTimers {
   setTimeout(handler: () => void, ms: number): number
   clearTimeout(id: number): void

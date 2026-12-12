@@ -1,3 +1,4 @@
 # Kopo documentation
 
-Documentation will grow with the project. The plugin guide will live in `plugins.md`.
+- [Writing plugins](plugins.md): how to write a plugin, the manifest and API
+  reference, and permissions.
