@@ -48,9 +48,19 @@ Each subfolder that holds a `kopo-plugin.json` is a plugin. When two folders
 have the same plugin id, the first one wins and the other is skipped.
 
 Built-in plugins start enabled, with every permission they declare. Other
-plugins start disabled, with no permission, until the user accepts them. The
-Kopo Hub will do that with a consent screen. Until the Hub exists, you enable
-a plugin by hand in `userData/plugin-state.json`:
+plugins start disabled, with no permission, until the user accepts them in
+Kopo Hub (tray icon, then "Open Kopo Hub", then Plugins). Turning such a
+plugin on shows what it asks for; the user can untick permissions before
+enabling it, and revoke them later on the same page.
+
+The Plugins page can also install a plugin: "Install from a folder" checks the
+folder, copies it into `plugins/` in the data folder (links are not copied)
+and asks for consent right away. Remove deletes the plugin's folder and
+everything it kept: storage, settings and secrets. Built-in plugins can be
+turned off, not removed.
+
+The Hub keeps these choices in `userData/plugin-state.json`. You can also edit
+it by hand while Kopo is stopped:
 
 ```json
 {
@@ -65,9 +75,12 @@ a plugin by hand in `userData/plugin-state.json`:
 - `granted`: the permissions the user accepted. Kopo only ever grants
   permissions that the manifest also declares, so listing more here does
   nothing. Leaving one out revokes it, built-in plugins included.
+- `pinned` (optional): up to six actions, as `"<plugin id>/<action id>"`, shown
+  first in the arc menu in this order. The Hub sets it.
 
-Kopo reads plugin folders and `plugin-state.json` when it starts. Restart Kopo
-after changing them.
+Kopo reads plugin folders and `plugin-state.json` when it starts. A plugin
+installed from the Hub shows up at once; a folder you copy into `plugins/`
+yourself shows up at the next start.
 
 Kopo writes what went wrong to its log (the terminal it was started from),
 for example:
@@ -204,21 +217,16 @@ PNG works too.
 
 ### 6. Enable it
 
-Create `plugin-state.json` in the data folder (next to `plugins/`, not inside
-it):
+Start Kopo with the same `KOPO_USER_DATA`, open Kopo Hub (right-click Kopo,
+then "Open Kopo Hub") and go to Plugins. Pet counter is there, turned off.
+Turn it on and accept. The Hub writes your choice in `plugin-state.json`.
 
-```json
-{
-  "schemaVersion": 1,
-  "plugins": {
-    "dev.example.pet-counter": { "enabled": true, "granted": [] }
-  }
-}
-```
+If it is listed under "Could not be loaded" instead, the reason is written
+there and in the log.
 
 ### 7. Try it
 
-Start Kopo again with the same `KOPO_USER_DATA`. The log should show
+The log should show
 `[plugins] dev.example.pet-counter started` and
 `[plugins] dev.example.pet-counter [info] Pet counter ready`.
 
@@ -323,7 +331,7 @@ kopo.actions.onInvoke('count', async () => {
 })
 ```
 
-Until the Hub exists, a setting keeps its default unless you change it by
+Until the Hub has a settings screen for plugins, a setting keeps its default unless you change it by
 hand: with Kopo stopped, write
 `plugin-data/dev.example.pet-counter/settings.json` in the data folder:
 
@@ -343,13 +351,8 @@ permission. Declare it in the manifest:
 "permissions": ["notifications"]
 ```
 
-and grant it in `plugin-state.json`:
-
-```json
-"dev.example.pet-counter": { "enabled": true, "granted": ["notifications"] }
-```
-
-Then `await kopo.notifications.show('Pet counter', 'Kopo was petted.')` works.
+Restart Kopo, then tick "Show notifications" under the plugin's
+permissions in the Hub. Then `await kopo.notifications.show('Pet counter', 'Kopo was petted.')` works.
 Without the grant the call fails with
 `[permission] This call needs the "notifications" permission, which the plugin does not hold.`
 
@@ -486,7 +489,8 @@ Example:
 ### Manifest errors
 
 Each problem has the path of the field (`contributes.actions[1].id`, empty
-for the whole file) and a code. The Hub will show them in the user's language;
+for the whole file) and a code. The Hub shows them in the user's language, under
+"Could not be loaded" on the Plugins page;
 the log shows the path and the code.
 
 | Code                      | Meaning                                                                                                              |
