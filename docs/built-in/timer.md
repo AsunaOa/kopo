@@ -38,10 +38,17 @@ In Kopo Hub, Plugins, Timer, Settings:
 - `notifications`, for the notification when time is up. Untick it in the Hub
   and the timer still works, with the bubble only.
 
+## With Kopo's assistant
+
+When you [talk with Kopo](../assistant.md), you can ask it to start a timer
+(1 to 99 minutes), tell you the time left, or stop the timer. Kopo asks before
+it starts or stops one. Starting fails while a timer already runs: ask Kopo to
+stop it first.
+
 ## How it works
 
 The plugin uses only the public plugin API (1.2: `kopo.ui.setStatus` and
-`kopo.ui.setActivity`). The timer is kept in the
+`kopo.ui.setActivity`; 1.4: tools for the assistant). The timer is kept in the
 plugin's storage as its end time (or the time left, when paused). The main
 script starts with Kopo and checks it four times a second, updating Kopo's
 status bubble and activity; the panel reads and

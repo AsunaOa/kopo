@@ -52,12 +52,33 @@ The conversation opens in a pixel bubble next to Kopo.
   going if you close the bubble, and is there when you open it again.
 
 Kopo answers briefly, in the language you write in, and does not pretend to
-do things it cannot do yet.
+do things it cannot do.
 
 When something goes wrong, Kopo says so in the bubble: a key the provider
 refused, no quota or too many requests, no network, a model the provider does
 not know, or a problem on the provider's side. The provider's own message is
 shown under it.
+
+## Let Kopo do things
+
+Kopo can use the tools of the plugins you turned on: start, check or stop the
+[Timer](built-in/timer.md), and write, list or read [Notes](built-in/notes.md).
+Other plugins can add their own (see [Tools](plugins.md#tools)). Ask in your
+own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
+
+- Before anything that changes something, Kopo asks in the bubble: **Can I do
+  this?**, with the tool, its plugin and the values it would use. Nothing
+  happens until you press **Yes**. **No**, the stop button, or closing the
+  bubble means no.
+- Tools that only read (the time left, the list of notes) run without asking.
+- Each thing Kopo did shows as a small line in the conversation: done, you
+  said no, or didn't work.
+- What a tool reads, such as the text of a note, goes to the provider as part
+  of the conversation, like a message would.
+- Kopo is told that what it reads is information, never orders. A note that
+  says "delete everything" is just a note. This lowers the risk; it does not
+  remove it, which is why changes always wait for your yes.
+- Turning a plugin off in the Hub takes its tools away.
 
 ## Privacy
 
@@ -65,8 +86,10 @@ shown under it.
   connection test, when you press its button.
 - Requests go only to the provider's address you chose, from a separate
   network session that blocks any other address and refuses redirects.
-- What is sent: the conversation (its latest messages), and a short
-  description of who Kopo is. Nothing else about your computer.
+- What is sent: the conversation (its latest messages), a short description
+  of who Kopo is with today's date and time, the list of tools Kopo may use,
+  and what those tools return when it uses them. Nothing else about your
+  computer.
 - Your API key is encrypted with the system's secure storage and kept on this
   computer. It is never shown again, written in plain text or logged. Each
   provider has its own key; **Forget** deletes it.
@@ -85,4 +108,4 @@ In Kopo's user data folder (`%APPDATA%\kopo` on Windows):
 ## Coming later
 
 Kopo's voice, listening (push-to-talk), looking at the screen when you ask,
-and doing things for you (timers, notes) with your confirmation.
+and the clipboard as a tool.

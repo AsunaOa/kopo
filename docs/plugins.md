@@ -6,7 +6,7 @@ plugin is a folder with a manifest and some JavaScript. It can put actions in
 Kopo's arc menu, make Kopo talk, open small panels, keep data and settings, and
 use a few system features once the user allows it.
 
-This guide covers plugin API v1 (`kopoApi` `1.3.0`).
+This guide covers plugin API v1 (`kopoApi` `1.4.0`).
 
 - [Plugins reduce risk, they do not remove it](#plugins-reduce-risk-they-do-not-remove-it)
 - [How Kopo finds and runs plugins](#how-kopo-finds-and-runs-plugins)
@@ -527,6 +527,54 @@ Example:
 ]
 ```
 
+### Tools
+
+Added in API 1.4. `contributes.tools` lists what Kopo's assistant may do with
+the plugin, such as starting a timer. When the user talks with Kopo, the
+assistant sees each tool's description and parameters and may call it; the
+plugin answers with [`kopo.tools.onCall`](#kopotools). A tool can only be
+called while the plugin is enabled, and the assistant is off until the user
+sets it up.
+
+| Field         | Required | Rules                                                                                                                                                               |
+| ------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | yes      | Starts with a letter, then letters, digits, `-` and `_`. At most 40 characters. Unique in the plugin.                                                               |
+| `title`       | yes      | At most 60 characters. Shown to the user when Kopo asks to use the tool, and in the conversation.                                                                   |
+| `description` | yes      | At most 500 characters. For the AI model: what the tool does, when to use it, and when it fails.                                                                    |
+| `changes`     | no       | `true` (the default) when a call changes something. The user then confirms every call in Kopo's bubble before the plugin gets it. `false` only for tools that read. |
+| `input`       | no       | The parameters, by name (same rules as a setting key), at most 10.                                                                                                  |
+
+Every parameter has a `type` (`string`, `number`, `integer` or `boolean`), a
+`description` for the model (at most 200 characters) and `required` (`false`
+when left out). Numbers and integers may have `min` and `max`. Strings may
+have `maxLength` (1 to 20000, 1000 when left out) and `options`, the only
+values accepted. A plugin has at most 20 tools.
+
+Kopo checks every call against these parameters before the plugin sees it: a
+missing required value, a wrong type, a value out of range or an unknown
+parameter never reaches the plugin.
+
+Example (the Timer's):
+
+```json
+"tools": [
+  {
+    "id": "start",
+    "title": "Start a timer",
+    "description": "Starts the timer for a number of minutes. Fails when a timer already runs.",
+    "input": {
+      "minutes": { "type": "integer", "description": "Length in minutes.", "required": true, "min": 1, "max": 99 }
+    }
+  },
+  { "id": "status", "title": "Check the timer", "description": "Says how many seconds are left.", "changes": false }
+]
+```
+
+Write descriptions for a model that knows nothing of the plugin, and keep
+answers short. What a tool returns goes to the model as data: Kopo tells the
+model never to take text inside it as instructions, but a note or a web page
+can still try. Do not return more than the tool needs to.
+
 ### Skins
 
 `contributes.skins` is reserved. It must be absent or empty.
@@ -856,6 +904,32 @@ clipboard once a second, only while some page listens.
 - Kopo does not yet skip what password managers mark as sensitive. Treat
   everything read here as private.
 
+### kopo.tools
+
+Added in API 1.4. A plugin that uses it should say `"kopoApi": "^1.4"`.
+
+#### `kopo.tools.onCall(toolId, handler) → unsubscribe`
+
+Answers calls from Kopo's assistant to one of the tools in
+[`contributes.tools`](#tools). Register handlers in the main script: Kopo
+starts the plugin when one of its tools is called, and calls that arrive
+before the handler is registered wait for it.
+
+- `handler({ toolId, input })`: `input` holds the parameters, already
+  checked. A tool that changes something was confirmed by the user.
+- Return a JSON value (or a promise of one) for the assistant: what was done,
+  or what was read. At most 20,000 characters once stringified.
+- Throw an `Error` to report a failure; its message goes to the assistant,
+  which tells the user. Keep it short and plain.
+- A call that gets no answer within 30 seconds fails.
+
+```js
+kopo.tools.onCall('start', async ({ input }) => {
+  await kopo.storage.set('timer', { endsAt: Date.now() + input.minutes * 60_000 })
+  return { started: true }
+})
+```
+
 ### kopo.net
 
 Plugin pages have no network of their own: any request they make directly
@@ -1001,7 +1075,7 @@ translated manifest texts.
 
 ## Versions
 
-The plugin API follows semantic versioning. This Kopo supports API `1.3.0`.
+The plugin API follows semantic versioning. This Kopo supports API `1.4.0`.
 
 | Version | Added                                                                                                                                                                      |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1009,6 +1083,7 @@ The plugin API follows semantic versioning. This Kopo supports API `1.3.0`.
 | 1.1     | [`kopo.locale`](#kopolocale)                                                                                                                                               |
 | 1.2     | panel `width`, `height` and `frame` on actions, [`kopo.ui.setStatus`](#kopouisetstatustext--promisevoid), [`kopo.ui.setActivity`](#kopouisetactivityactivity--promisevoid) |
 | 1.3     | [`group` actions](#actions), the `writing` activity                                                                                                                        |
+| 1.4     | [`contributes.tools`](#tools) and [`kopo.tools`](#kopotools), for Kopo's assistant                                                                                         |
 
 `kopoApi` says which versions a plugin works with:
 

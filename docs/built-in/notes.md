@@ -40,12 +40,20 @@ In Kopo Hub, Plugins, Notes, Settings:
 
 ## Permissions
 
-None. Notes never leave this computer.
+None. Notes stay on this computer, unless you ask
+[Kopo's assistant](../assistant.md) to read one: its text then goes to the AI
+provider you chose, as part of the conversation.
+
+## With Kopo's assistant
+
+When you talk with Kopo, you can ask it to write a note, list your notes, or
+read one. Kopo asks before it writes a note; listing and reading do not
+change anything and run without asking. It cannot change or delete notes.
 
 ## How it works
 
 The plugin uses only the public plugin API (1.3: a `group` action and the
-`writing` activity). Each note is kept in the plugin's storage under its own
+`writing` activity; 1.4: tools for the assistant). Each note is kept in the plugin's storage under its own
 key, as HTML, with a small index for the list. When a note is shown again,
 it is rebuilt keeping only the formatting the toolbar makes (a few tags and
 styles), so nothing else from the storage file reaches the page. The code is
