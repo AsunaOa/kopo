@@ -41,9 +41,10 @@ In Kopo Hub, Plugins, Timer, Settings:
 ## With Kopo's assistant
 
 When you [talk with Kopo](../assistant.md), you can ask it to start a timer
-(1 to 99 minutes), tell you the time left, or stop the timer. Kopo asks before
-it starts or stops one. Starting fails while a timer already runs: ask Kopo to
-stop it first.
+(minutes, seconds or both, up to 99 min 59 s, as in the panel), tell you the
+time left, or stop the timer. Kopo asks before it starts or stops one, unless
+you ticked "Always allow" for it. Starting fails while a timer already runs:
+ask Kopo to stop it first.
 
 ## How it works
 

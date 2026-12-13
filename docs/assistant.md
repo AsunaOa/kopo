@@ -47,7 +47,8 @@ The conversation opens in a pixel bubble next to Kopo.
 - Enter sends, Shift+Enter starts a new line.
 - While Kopo thinks, a small thought cloud floats over its head. Its reply
   then writes itself in the bubble as it comes.
-- The square button stops a reply. **+** starts a new conversation.
+- The square button stops a reply. **+** starts a new conversation. The bin
+  deletes the current one, after asking.
 - Escape, the bubble's ×, or the menu entry again closes it. A reply keeps
   going if you close the bubble, and is there when you open it again.
 
@@ -70,6 +71,10 @@ own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
   this?**, with the tool, its plugin and the values it would use. Nothing
   happens until you press **Yes**. **No**, the stop button, or closing the
   bubble means no.
+- Tick **Always allow, don't ask again** in the question to let Kopo use
+  that tool without asking from then on. It is off each time Kopo asks. The
+  Hub's AI page lists those tools under **Always allowed**, and **Ask again**
+  takes the permission back.
 - Tools that only read (the time left, the list of notes) run without asking.
 - Each thing Kopo did shows as a small line in the conversation: done, you
   said no, or didn't work.
@@ -101,7 +106,8 @@ own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
 
 In Kopo's user data folder (`%APPDATA%\kopo` on Windows):
 
-- `assistant/settings.json`: on or off, provider, models, custom address.
+- `assistant/settings.json`: on or off, provider, models, custom address,
+  and the tools always allowed.
 - `assistant/conversations.json`: the conversations (the 50 latest).
 - `secrets.json`: the API keys, encrypted.
 
