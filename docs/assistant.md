@@ -1,0 +1,88 @@
+# Talking with Kopo
+
+Kopo can talk with you through an AI provider you choose, with your own API
+key. The assistant is part of Kopo itself, not a plugin. It is off until you
+turn it on: without a provider and a key, Kopo works exactly as before and
+sends nothing anywhere.
+
+## Set it up
+
+Open the Hub (tray icon, right-click on Kopo, or `Alt+Shift+K`) and go to the
+**AI** page.
+
+1. Pick a provider:
+   - **Anthropic** (Claude models)
+   - **OpenAI**
+   - **Mistral** and **Gemini**, which use their OpenAI-compatible API. Their
+     address is filled in for you.
+   - **Other**: any server that speaks the OpenAI Chat Completions API, for
+     example a local model with Ollama (`http://localhost:11434/v1`), LM
+     Studio (`http://localhost:1234/v1`) or llama.cpp. Type its address. It
+     must be `https`, or plain `http` for a server on this computer only.
+2. Paste your API key and press **Save**. Only API keys work, not consumer
+   subscriptions. For a local server that needs no key, type any text.
+3. Choose a model, or leave the field empty for the default shown.
+4. Press **Test the connection**. Kopo asks the provider for its list of
+   models, which costs nothing, and tells you whether the key works and the
+   model is there.
+5. Turn the **Assistant** switch on.
+
+Default models:
+
+| Provider  | Default model           |
+| --------- | ----------------------- |
+| Anthropic | `claude-opus-5-5`       |
+| OpenAI    | `gpt-6.3-astra`         |
+| Mistral   | `mistral-medium-latest` |
+| Gemini    | `gemini-3.8-flash`      |
+
+Any other model name the provider knows works too: type it in the field.
+
+## Talk
+
+Hover Kopo and pick **Talk with Kopo**, the first icon of the arc menu, or
+press the chat shortcut (`Alt+Shift+Space` by default, set on the AI page).
+The conversation opens in a pixel bubble next to Kopo.
+
+- Enter sends, Shift+Enter starts a new line.
+- While Kopo thinks, a small thought cloud floats over its head. Its reply
+  then writes itself in the bubble as it comes.
+- The square button stops a reply. **+** starts a new conversation.
+- Escape, the bubble's ×, or the menu entry again closes it. A reply keeps
+  going if you close the bubble, and is there when you open it again.
+
+Kopo answers briefly, in the language you write in, and does not pretend to
+do things it cannot do yet.
+
+When something goes wrong, Kopo says so in the bubble: a key the provider
+refused, no quota or too many requests, no network, a model the provider does
+not know, or a problem on the provider's side. The provider's own message is
+shown under it.
+
+## Privacy
+
+- Nothing is sent while the assistant is off. The only exception is the
+  connection test, when you press its button.
+- Requests go only to the provider's address you chose, from a separate
+  network session that blocks any other address and refuses redirects.
+- What is sent: the conversation (its latest messages), and a short
+  description of who Kopo is. Nothing else about your computer.
+- Your API key is encrypted with the system's secure storage and kept on this
+  computer. It is never shown again, written in plain text or logged. Each
+  provider has its own key; **Forget** deletes it.
+- Conversations are kept on this computer only. **Clear all** on the AI page
+  deletes them. With OpenAI, requests ask the provider not to store the
+  conversation (`store: false`).
+
+## Where things are kept
+
+In Kopo's user data folder (`%APPDATA%\kopo` on Windows):
+
+- `assistant/settings.json`: on or off, provider, models, custom address.
+- `assistant/conversations.json`: the conversations (the 50 latest).
+- `secrets.json`: the API keys, encrypted.
+
+## Coming later
+
+Kopo's voice, listening (push-to-talk), looking at the screen when you ask,
+and doing things for you (timers, notes) with your confirmation.
