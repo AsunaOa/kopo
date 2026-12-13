@@ -25,11 +25,16 @@ interface ConversationsFile {
 
 function parseMessage(value: unknown): ChatMessage | undefined {
   if (typeof value !== 'object' || value === null) return undefined
-  const { role, text, at, cut } = value as Record<string, unknown>
-  if (role !== 'user' && role !== 'kopo') return undefined
+  const { role, text, at, cut, outcome, plugin } = value as Record<string, unknown>
+  if (role !== 'user' && role !== 'kopo' && role !== 'action') return undefined
   if (typeof text !== 'string' || typeof at !== 'number' || !Number.isFinite(at)) return undefined
   const message: ChatMessage = { role, text: text.slice(0, conversationLimits.text), at }
   if (cut === true) message.cut = true
+  if (role === 'action') {
+    if (outcome !== 'done' && outcome !== 'declined' && outcome !== 'failed') return undefined
+    message.outcome = outcome
+    if (typeof plugin === 'string') message.plugin = plugin.slice(0, 100)
+  }
   return message
 }
 

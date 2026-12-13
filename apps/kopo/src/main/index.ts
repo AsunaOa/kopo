@@ -215,6 +215,8 @@ if (!app.requestSingleInstanceLock()) {
       },
       onChanged: () => hub?.assistantChanged(),
       openHub: () => hub?.open('ai'),
+      tools: () => system.host.tools(),
+      callTool: (pluginId, toolId, input) => system.host.callTool(pluginId, toolId, input),
     })
     assistant
       .start()

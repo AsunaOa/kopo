@@ -9,14 +9,31 @@ import type {
   PresetId,
 } from './settings'
 
-// One line of a conversation. `kopo` is the assistant.
+// What became of something Kopo did with a tool.
+export type ActionOutcome = 'done' | 'declined' | 'failed'
+
+// One line of a conversation. `kopo` is the assistant; `action` is a tool it
+// used, with the tool's title as text.
 export interface ChatMessage {
-  role: 'user' | 'kopo'
+  role: 'user' | 'kopo' | 'action'
   text: string
   // Milliseconds since 1970.
   at: number
   // The reply stopped before its end (the user stopped it, or an error).
   cut?: boolean
+  // For an action.
+  outcome?: ActionOutcome
+  plugin?: string
+}
+
+// Kopo asks before doing something that changes things.
+export interface ChatConfirm {
+  id: string
+  // The tool's title and the plugin it belongs to.
+  title: string
+  plugin: string
+  // The values it would use.
+  lines: { name: string; value: string }[]
 }
 
 // Why a reply failed, in words the chat can explain.
@@ -62,6 +79,8 @@ export interface ChatState {
   // Where requests go and the model, for the error texts.
   host: string
   model: string
+  // Waiting for the user to say yes or no.
+  confirm?: ChatConfirm
 }
 
 export const chatChannels = {
@@ -77,6 +96,8 @@ export const chatChannels = {
   openSettings: 'chat:open-settings',
   // Chat to main: close the chat (Escape).
   close: 'chat:close',
+  // Chat to main: the answer to a ChatConfirm (id, yes).
+  answer: 'chat:answer',
   // Main to chat: the whole state changed.
   state: 'chat:state',
   // Main to chat: more text for the reply being written.
@@ -91,6 +112,7 @@ export interface ChatBridge {
   newConversation(): void
   openSettings(): void
   close(): void
+  answer(id: string, yes: boolean): void
   onState(handler: (state: ChatState) => void): void
   onDelta(handler: (text: string) => void): void
 }

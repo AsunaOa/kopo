@@ -3,8 +3,9 @@
 // userData/assistant, the key in secrets.json (safeStorage), and talks only
 // to the configured origin, through its own guarded session.
 //
-// Voice, hearing, sight and tools come later (5.4b to 5.4e); the reply loop
-// below is where tool calls will go.
+// It can use the tools the enabled plugins declare (contributes.tools). A
+// tool that changes something runs only after the user says yes in the
+// chat bubble. Voice, hearing and sight come later (5.4c to 5.4e).
 
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
@@ -12,7 +13,9 @@ import {
   chatChannels,
   maxUserMessage,
   type AssistantCommandResult,
+  type ActionOutcome,
   type AssistantError,
+  type ChatConfirm,
   type ChatState,
   type HubAssistant,
 } from '../../shared/assistant/chat'
@@ -34,14 +37,32 @@ import type { Size } from '../../shared/geometry'
 import type { Locale } from '../../shared/i18n'
 import { createJsonFile } from '../json-file'
 import type { SecretStore } from '../plugins/api/secrets'
+import type { PluginTool } from '../plugins/host'
+import type { ToolOutcome } from '../plugins/tool-calls'
 import type { PanelPlacement } from '../plugins/panel-frame'
 import { chatSize, openChatWindow, type ChatWindow } from './chat-window'
 import { createConversationStore } from './conversations'
 import { createGuardedFetch } from './guarded-fetch'
 import { turnsFor } from './history'
 import { systemPrompt } from './persona'
-import { providers, type ProviderConfig } from './providers'
+import {
+  providers,
+  type ProviderConfig,
+  type ToolCallRequest,
+  type ToolResult,
+  type Turn,
+} from './providers'
 import { streamReply, testConnection } from './stream'
+import {
+  assistantTools,
+  checkToolInput,
+  confirmLines,
+  maxCallsPerRound,
+  maxToolRounds,
+  resultContent,
+  toolSpecs,
+  type AssistantTool,
+} from './tools'
 
 // Secrets are kept by "<id>/<key>"; this id cannot be a plugin's.
 const secretId = 'core:assistant'
@@ -63,6 +84,9 @@ export interface AssistantOptions {
   // Something the Hub's AI page shows changed.
   onChanged(): void
   openHub(): void
+  // The tools of the enabled plugins, and how to call one.
+  tools(): PluginTool[]
+  callTool(pluginId: string, toolId: string, input: Record<string, unknown>): Promise<ToolOutcome>
 }
 
 export interface Assistant {
@@ -83,7 +107,7 @@ function hostOf(url: string | undefined): string {
 function today(): string {
   const now = new Date()
   const pad = (n: number) => String(n).padStart(2, '0')
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
 }
 
 export function createAssistant(options: AssistantOptions): Assistant {
@@ -102,6 +126,8 @@ export function createAssistant(options: AssistantOptions): Assistant {
   let replying: AbortController | undefined
   let pending = ''
   let error: AssistantError | undefined
+  // The question Kopo is asking, and how to answer it.
+  let asking: { confirm: ChatConfirm; answer(yes: boolean): void } | undefined
 
   const fromChat = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
     chat !== undefined && !chat.window.isDestroyed() && event.sender === chat.window.webContents
@@ -121,6 +147,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
       setup: problem === 'off' ? undefined : problem,
       host: hostOf(baseUrlFor(settings)),
       model: modelFor(settings),
+      ...(asking ? { confirm: asking.confirm } : {}),
     }
   }
 
@@ -147,19 +174,102 @@ export function createAssistant(options: AssistantOptions): Assistant {
     return { baseUrl, apiKey, model: modelFor(settings) }
   }
 
+  // Asks the user in the chat. No means no; so does a closed chat or a stop.
+  function ask(confirm: ChatConfirm, signal: AbortSignal): Promise<boolean> {
+    return new Promise((resolve) => {
+      if (signal.aborted || !chat) {
+        resolve(false)
+        return
+      }
+      const done = (yes: boolean) => {
+        if (asking?.confirm.id !== confirm.id) return
+        asking = undefined
+        signal.removeEventListener('abort', no)
+        resolve(yes)
+        void pushState()
+      }
+      const no = () => done(false)
+      signal.addEventListener('abort', no)
+      asking = { confirm, answer: done }
+      void pushState()
+    })
+  }
+
+  async function noteAction(tool: AssistantTool, outcome: ActionOutcome): Promise<void> {
+    await conversations.append({
+      role: 'action',
+      text: tool.tool.title,
+      plugin: tool.pluginName,
+      outcome,
+      at: Date.now(),
+    })
+    await pushState()
+  }
+
+  // Runs one call the model asked for, and says what came of it.
+  async function runCall(
+    call: ToolCallRequest,
+    tools: readonly AssistantTool[],
+    signal: AbortSignal,
+  ): Promise<ToolResult> {
+    const answer = (outcome: ToolOutcome) => ({
+      id: call.id,
+      name: call.name,
+      ...resultContent(outcome),
+    })
+    const tool = tools.find((candidate) => candidate.name === call.name)
+    if (!tool) return answer({ ok: false, error: `There is no tool "${call.name}".` })
+    const checked = checkToolInput(tool.tool.input, call.arguments)
+    if (!checked.ok) return answer({ ok: false, error: checked.error })
+    if (tool.tool.changes) {
+      const yes = await ask(
+        {
+          id: crypto.randomUUID(),
+          title: tool.tool.title,
+          plugin: tool.pluginName,
+          lines: confirmLines(tool.tool.input, checked.input),
+        },
+        signal,
+      )
+      if (!yes) {
+        await noteAction(tool, 'declined')
+        return answer({ ok: false, error: 'The user said no. Do not try again unless they ask.' })
+      }
+    }
+    if (signal.aborted) return answer({ ok: false, error: 'Stopped by the user.' })
+    options.onThinking(true)
+    const outcome = await options.callTool(tool.pluginId, tool.tool.id, checked.input)
+    options.onThinking(false)
+    await noteAction(tool, outcome.ok ? 'done' : 'failed')
+    return answer(outcome)
+  }
+
+  // Saves what Kopo wrote so far as its own message.
+  async function keepPending(cut: boolean): Promise<void> {
+    const text = pending.trim()
+    pending = ''
+    if (!text) return
+    await conversations.append({
+      role: 'kopo',
+      text,
+      at: Date.now(),
+      ...(cut ? { cut: true } : {}),
+    })
+  }
+
   async function reply(): Promise<void> {
     const controller = new AbortController()
     replying = controller
     pending = ''
     error = undefined
-    options.onThinking(true)
-    let thinking = true
-    await pushState()
-    const stopThinking = () => {
-      if (!thinking) return
-      thinking = false
-      options.onThinking(false)
+    let thinking = false
+    const think = (on: boolean) => {
+      if (thinking === on) return
+      thinking = on
+      options.onThinking(on)
     }
+    think(true)
+    await pushState()
     try {
       const config = await providerConfig()
       if ('kind' in config) {
@@ -167,34 +277,66 @@ export function createAssistant(options: AssistantOptions): Assistant {
         return
       }
       const provider = providers[presets[settings.preset].kind]
-      const result = await streamReply({
-        fetch: guardedFetch,
-        provider,
-        config,
-        system: systemPrompt({ locale: options.locale(), date: today() }),
-        turns: turnsFor(await conversations.current()),
-        signal: controller.signal,
-        onText(text) {
-          stopThinking()
-          pending += text
-          sendDelta(text)
-        },
+      const tools = assistantTools(options.tools())
+      const specs = toolSpecs(tools)
+      const system = systemPrompt({
+        locale: options.locale(),
+        date: today(),
+        hasTools: tools.length > 0,
       })
-      const text = pending.trim()
-      if (text) {
-        await conversations.append({
-          role: 'kopo',
-          text,
-          at: Date.now(),
-          ...(result.ok ? (result.cut ? { cut: true } : {}) : { cut: true }),
+      const turns: Turn[] = turnsFor(await conversations.current())
+      for (let round = 0; ; round++) {
+        think(true)
+        const result = await streamReply({
+          fetch: guardedFetch,
+          provider,
+          config,
+          system,
+          turns,
+          // The last round gets no tools, so the model has to answer.
+          tools: round < maxToolRounds ? specs : [],
+          signal: controller.signal,
+          onText(text) {
+            think(false)
+            pending += text
+            sendDelta(text)
+          },
         })
+        think(false)
+        if (!result.ok) {
+          await keepPending(true)
+          if (!result.stopped) error = result.error
+          break
+        }
+        if (result.calls.length === 0 || round >= maxToolRounds) {
+          await keepPending(result.cut)
+          break
+        }
+        // What Kopo said before using the tools stays above them.
+        await keepPending(false)
+        await pushState()
+        turns.push({ role: 'assistant', text: result.text, raw: result.raw })
+        const results: ToolResult[] = []
+        for (const [index, call] of result.calls.entries()) {
+          results.push(
+            index < maxCallsPerRound
+              ? await runCall(call, tools, controller.signal)
+              : {
+                  id: call.id,
+                  name: call.name,
+                  ...resultContent({ ok: false, error: 'Too many tool calls at once.' }),
+                },
+          )
+        }
+        turns.push({ role: 'tool', results })
+        if (controller.signal.aborted) break
       }
-      if (!result.ok && !result.stopped) error = result.error
     } catch (failure) {
       console.error('The assistant failed:', failure)
       error = { kind: 'unknown' }
     } finally {
-      stopThinking()
+      think(false)
+      asking = undefined
       if (replying === controller) replying = undefined
       pending = ''
       await pushState()
@@ -241,6 +383,9 @@ export function createAssistant(options: AssistantOptions): Assistant {
   ipcMain.on(chatChannels.close, (event) => {
     if (fromChat(event)) closeChat()
   })
+  ipcMain.on(chatChannels.answer, (event, id: unknown, yes: unknown) => {
+    if (fromChat(event) && asking && asking.confirm.id === id) asking.answer(yes === true)
+  })
 
   async function save(next: AssistantSettings): Promise<void> {
     await settingsFile.write(assistantFile(next))
@@ -271,6 +416,8 @@ export function createAssistant(options: AssistantOptions): Assistant {
       }
       chat = openChatWindow(options.place(chatSize), () => {
         chat = undefined
+        // Nobody is left to answer: the question gets a no.
+        asking?.answer(false)
         options.onChatOpen(false)
       })
       options.onChatOpen(true)
@@ -344,6 +491,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
         chatChannels.newConversation,
         chatChannels.openSettings,
         chatChannels.close,
+        chatChannels.answer,
       ]) {
         ipcMain.removeAllListeners(channel)
       }

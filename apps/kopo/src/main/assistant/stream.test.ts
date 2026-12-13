@@ -47,7 +47,7 @@ describe('streamReply', () => {
       streamed([all.slice(0, 17), all.slice(17, 50), all.slice(50)]),
     )
     const { result, texts } = reply(fetch)
-    expect(await result).toEqual({ ok: true, cut: false })
+    expect(await result).toMatchObject({ ok: true, cut: false, calls: [] })
     expect(texts.join('')).toBe('Bonjour !')
     const [url, init] = fetch.mock.calls[0] ?? []
     expect(url).toBe('https://api.example.com/v1/chat/completions')
@@ -62,7 +62,7 @@ describe('streamReply', () => {
       'event: message_stop\ndata: {"type":"message_stop"}\n\n',
     ]
     const { result, texts } = reply(async () => streamed(events), anthropic)
-    expect(await result).toEqual({ ok: true, cut: true })
+    expect(await result).toMatchObject({ ok: true, cut: true })
     expect(texts).toEqual(['Coucou'])
   })
 

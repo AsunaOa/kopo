@@ -2,7 +2,12 @@
 // process sends, adds the reply's words as they come, and sends what the
 // user types. The main process does everything else.
 
-import type { AssistantError, ChatMessage, ChatState } from '../../../shared/assistant/chat'
+import type {
+  AssistantError,
+  ChatConfirm,
+  ChatMessage,
+  ChatState,
+} from '../../../shared/assistant/chat'
 import { maxUserMessage } from '../../../shared/assistant/chat'
 import { createTranslator, type MessageKey, type Translate } from '../../../shared/i18n'
 import { renderText } from './pixel-text'
@@ -80,7 +85,47 @@ function errorView(error: AssistantError, current: ChatState): HTMLElement {
   return message('error', text, extra)
 }
 
+// Something Kopo did with a tool: one small line, not a bubble of its own.
+function actionView(item: ChatMessage): HTMLElement {
+  const box = el('div', `action ${item.outcome ?? 'done'}`)
+  box.append(el('span', 'mark'))
+  const words = el('span', 'words')
+  words.append(el('strong', '', item.text))
+  const status = t(`chat.action.${item.outcome ?? 'done'}` as MessageKey)
+  words.append(document.createTextNode(` · ${item.plugin ? `${item.plugin} · ` : ''}${status}`))
+  box.append(words)
+  return box
+}
+
+// Kopo asks before it changes something. Nothing is focused by default, so
+// a key pressed while typing never says yes.
+function confirmView(confirm: ChatConfirm): HTMLElement {
+  const box = el('div', 'message confirm')
+  box.setAttribute('role', 'group')
+  box.append(renderText(t('chat.confirm.ask'), textWidth('kopo'), ink))
+  const what = el('div', 'what')
+  what.append(el('strong', '', confirm.title), el('span', 'plugin', ` · ${confirm.plugin}`))
+  box.append(what)
+  if (confirm.lines.length > 0) {
+    const list = el('dl', 'values')
+    for (const line of confirm.lines) list.append(el('dt', '', line.name), el('dd', '', line.value))
+    box.append(list)
+  }
+  const buttons = el('div', 'answers')
+  const yes = el('button', 'link yes', t('chat.confirm.yes'))
+  const no = el('button', 'link', t('chat.confirm.no'))
+  yes.type = 'button'
+  no.type = 'button'
+  yes.addEventListener('click', () => bridge.answer(confirm.id, true))
+  no.addEventListener('click', () => bridge.answer(confirm.id, false))
+  buttons.append(yes, no)
+  box.append(buttons)
+  box.setAttribute('aria-label', `${t('chat.confirm.ask')} ${confirm.title}`)
+  return box
+}
+
 function messageView(item: ChatMessage): HTMLElement {
+  if (item.role === 'action') return actionView(item)
   const text = item.cut ? `${item.text} ${t('chat.cut')}` : item.text
   return message(item.role === 'user' ? 'user' : 'kopo', text)
 }
@@ -98,7 +143,9 @@ function render(): void {
     views.push(message('error', t(`chat.setup.${current.setup}` as MessageKey), settingsButton()))
   }
   pendingView = undefined
-  if (current.replying) {
+  if (current.confirm) {
+    views.push(confirmView(current.confirm))
+  } else if (current.replying) {
     pendingView = pending ? message('kopo', pending) : thinkingDots()
     views.push(pendingView)
   }
@@ -114,7 +161,7 @@ function renderPending(): void {
   if (frame) return
   frame = requestAnimationFrame(() => {
     frame = 0
-    if (!state?.replying) return
+    if (!state?.replying || state.confirm) return
     const next = message('kopo', pending)
     if (pendingView?.isConnected) pendingView.replaceWith(next)
     else log.append(next)

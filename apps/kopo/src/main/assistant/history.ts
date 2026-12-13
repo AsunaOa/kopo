@@ -13,7 +13,9 @@ export function turnsFor(messages: readonly ChatMessage[], budget = historyBudge
   let used = 0
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i]
-    if (!message || message.text.trim() === '') continue
+    // Actions are shown to the user; the model learns about them from the
+    // tools again when it needs to.
+    if (!message || message.role === 'action' || message.text.trim() === '') continue
     // The last message always goes, even when it is long on its own.
     if (turns.length > 0 && used + message.text.length > budget) break
     used += message.text.length

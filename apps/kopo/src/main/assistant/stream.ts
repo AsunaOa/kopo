@@ -4,7 +4,14 @@
 
 import type { AssistantError, TestResult } from '../../shared/assistant/chat'
 import { errorFromFailure, errorFromResponse } from './errors'
-import type { Provider, ProviderConfig, ProviderRequest, Turn } from './providers'
+import type {
+  Provider,
+  ProviderConfig,
+  ProviderRequest,
+  ToolCallRequest,
+  ToolSpec,
+  Turn,
+} from './providers'
 import { createSseParser } from './sse'
 
 export type FetchFn = (
@@ -13,7 +20,9 @@ export type FetchFn = (
 ) => Promise<Response>
 
 export type ReplyResult =
-  | { ok: true; cut: boolean }
+  // `calls`: the tools the model asked for, to run before it goes on; `raw`
+  // is the provider's record of this reply, sent back with their results.
+  | { ok: true; cut: boolean; text: string; calls: ToolCallRequest[]; raw: unknown }
   // `stopped`: the signal was aborted (the user stopped it).
   | { ok: false; stopped: true }
   | { ok: false; stopped: false; error: AssistantError }
@@ -50,6 +59,7 @@ export interface ReplyOptions {
   config: ProviderConfig
   system: string
   turns: readonly Turn[]
+  tools?: readonly ToolSpec[]
   signal: AbortSignal
   onText(text: string): void
   idleMs?: number
@@ -81,7 +91,7 @@ export async function streamReply(options: ReplyOptions): Promise<ReplyResult> {
     try {
       response = await send(
         options.fetch,
-        provider.chat(options.config, options.system, options.turns),
+        provider.chat(options.config, options.system, options.turns, options.tools),
         inner.signal,
       )
     } catch (error) {
@@ -100,16 +110,21 @@ export async function streamReply(options: ReplyOptions): Promise<ReplyResult> {
     const parser = createSseParser()
     const decoder = new TextDecoder()
     const reader = response.body.getReader()
+    const read = provider.reader()
     let cut = false
-    let wrote = false
+    let text = ''
+    let raw: unknown
+    const calls: ToolCallRequest[] = []
     let done = false
     const handle = (events: ReturnType<typeof parser.push>): ReplyResult | undefined => {
       for (const event of events) {
-        for (const step of provider.read(event)) {
+        for (const step of read(event)) {
           if (step.type === 'text' && step.text) {
-            wrote = true
+            text += step.text
             options.onText(step.text)
-          } else if (step.type === 'cut') cut = true
+          } else if (step.type === 'toolCall') calls.push(step.call)
+          else if (step.type === 'raw') raw = step.value
+          else if (step.type === 'cut') cut = true
           else if (step.type === 'done') done = true
           else if (step.type === 'error') return { ok: false, stopped: false, error: step.error }
         }
@@ -135,9 +150,9 @@ export async function streamReply(options: ReplyOptions): Promise<ReplyResult> {
       reader.cancel().catch(() => undefined)
     }
     // A stream that ended without a word is an error, not an empty reply.
-    if (!wrote)
+    if (!text && calls.length === 0)
       return { ok: false, stopped: false, error: { kind: 'unknown', detail: 'empty reply' } }
-    return { ok: true, cut }
+    return { ok: true, cut, text, calls, raw }
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', abort)
