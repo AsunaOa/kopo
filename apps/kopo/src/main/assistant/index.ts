@@ -17,10 +17,12 @@ import {
   type AssistantError,
   type ChatConfirm,
   type ChatState,
+  type ConfirmAnswer,
   type HubAssistant,
 } from '../../shared/assistant/chat'
 import { checkApiKey } from '../../shared/assistant/key'
 import {
+  allowAlways,
   allowedOrigin,
   assistantFile,
   baseUrlFor,
@@ -30,6 +32,7 @@ import {
   presetIds,
   presets,
   readiness,
+  toolKey,
   type AssistantSettings,
   type PresetId,
 } from '../../shared/assistant/settings'
@@ -127,7 +130,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
   let pending = ''
   let error: AssistantError | undefined
   // The question Kopo is asking, and how to answer it.
-  let asking: { confirm: ChatConfirm; answer(yes: boolean): void } | undefined
+  let asking: { confirm: ChatConfirm; answer(answer: ConfirmAnswer): void } | undefined
 
   const fromChat = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
     chat !== undefined && !chat.window.isDestroyed() && event.sender === chat.window.webContents
@@ -175,20 +178,20 @@ export function createAssistant(options: AssistantOptions): Assistant {
   }
 
   // Asks the user in the chat. No means no; so does a closed chat or a stop.
-  function ask(confirm: ChatConfirm, signal: AbortSignal): Promise<boolean> {
+  function ask(confirm: ChatConfirm, signal: AbortSignal): Promise<ConfirmAnswer> {
     return new Promise((resolve) => {
       if (signal.aborted || !chat) {
-        resolve(false)
+        resolve('no')
         return
       }
-      const done = (yes: boolean) => {
+      const done = (answer: ConfirmAnswer) => {
         if (asking?.confirm.id !== confirm.id) return
         asking = undefined
         signal.removeEventListener('abort', no)
-        resolve(yes)
+        resolve(answer)
         void pushState()
       }
-      const no = () => done(false)
+      const no = () => done('no')
       signal.addEventListener('abort', no)
       asking = { confirm, answer: done }
       void pushState()
@@ -221,8 +224,10 @@ export function createAssistant(options: AssistantOptions): Assistant {
     if (!tool) return answer({ ok: false, error: `There is no tool "${call.name}".` })
     const checked = checkToolInput(tool.tool.input, call.arguments)
     if (!checked.ok) return answer({ ok: false, error: checked.error })
-    if (tool.tool.changes) {
-      const yes = await ask(
+    const key = toolKey(tool.pluginId, tool.tool.id)
+    // The user may have said once that Kopo can always use this tool.
+    if (tool.tool.changes && !settings.alwaysAllow.includes(key)) {
+      const reply = await ask(
         {
           id: crypto.randomUUID(),
           title: tool.tool.title,
@@ -231,10 +236,11 @@ export function createAssistant(options: AssistantOptions): Assistant {
         },
         signal,
       )
-      if (!yes) {
+      if (reply === 'no') {
         await noteAction(tool, 'declined')
         return answer({ ok: false, error: 'The user said no. Do not try again unless they ask.' })
       }
+      if (reply === 'always') await save(allowAlways(settings, key))
     }
     if (signal.aborted) return answer({ ok: false, error: 'Stopped by the user.' })
     options.onThinking(true)
@@ -383,8 +389,18 @@ export function createAssistant(options: AssistantOptions): Assistant {
   ipcMain.on(chatChannels.close, (event) => {
     if (fromChat(event)) closeChat()
   })
-  ipcMain.on(chatChannels.answer, (event, id: unknown, yes: unknown) => {
-    if (fromChat(event) && asking && asking.confirm.id === id) asking.answer(yes === true)
+  ipcMain.on(chatChannels.answer, (event, id: unknown, answer: unknown) => {
+    if (!fromChat(event) || !asking || asking.confirm.id !== id) return
+    asking.answer(answer === 'yes' || answer === 'always' ? answer : 'no')
+  })
+  ipcMain.on(chatChannels.deleteConversation, (event) => {
+    if (!fromChat(event)) return
+    replying?.abort()
+    error = undefined
+    void conversations
+      .deleteCurrent()
+      .then(pushState)
+      .then(() => options.onChanged())
   })
 
   async function save(next: AssistantSettings): Promise<void> {
@@ -417,7 +433,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
       chat = openChatWindow(options.place(chatSize), () => {
         chat = undefined
         // Nobody is left to answer: the question gets a no.
-        asking?.answer(false)
+        asking?.answer('no')
         options.onChatOpen(false)
       })
       options.onChatOpen(true)
@@ -431,6 +447,12 @@ export function createAssistant(options: AssistantOptions): Assistant {
         keys,
         secureStorage: options.secureStorage(),
         conversations: await conversations.count(),
+        alwaysAllowed: settings.alwaysAllow.map((key) => {
+          const found = options
+            .tools()
+            .find((entry) => toolKey(entry.pluginId, entry.tool.id) === key)
+          return { key, title: found?.tool.title ?? key, plugin: found?.pluginName ?? '' }
+        }),
       }
     },
     async runHubCommand(command) {
@@ -492,6 +514,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
         chatChannels.openSettings,
         chatChannels.close,
         chatChannels.answer,
+        chatChannels.deleteConversation,
       ]) {
         ipcMain.removeAllListeners(channel)
       }

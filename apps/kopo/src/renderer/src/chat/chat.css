@@ -98,6 +98,10 @@ body {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath d='M5 0h2v5h5v2H7v5H5V7H0V5h5z' fill='%232a2140'/%3E%3C/svg%3E");
 }
 
+.delete {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h4v1h4v2H0V1h4zM1 4h10v8H1zM3 5v6h2V5zM7 5v6h2V5z' fill='%232a2140' fill-rule='evenodd'/%3E%3C/svg%3E");
+}
+
 .send {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' shape-rendering='crispEdges'%3E%3Cpath d='M0 5h6V1l6 5-6 5V7H0z' fill='%232a2140'/%3E%3C/svg%3E");
 }
@@ -343,4 +347,20 @@ body {
 
 .link.yes:hover {
   background: #a993ea;
+}
+
+.always {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.always input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #7c63c9;
 }

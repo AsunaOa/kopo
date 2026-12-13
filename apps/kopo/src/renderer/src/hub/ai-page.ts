@@ -330,6 +330,29 @@ export function aiPage(ctx: HubContext): View {
     )
   }
 
+  // Tools Kopo uses without asking, each with a button to ask again.
+  function allowedCard(current: HubAssistant): HTMLElement {
+    const rows = current.alwaysAllowed.map((tool) => {
+      const button = h(
+        'button',
+        { type: 'button', class: 'button', 'data-focus': `forget:${tool.key}` },
+        t('hub.ai.allowed.forget'),
+      )
+      button.addEventListener('click', () => {
+        void run({ type: 'change', change: { type: 'forgetAllow', value: tool.key } })
+      })
+      return line(tool.title, tool.plugin || undefined, button)
+    })
+    return h(
+      'section',
+      { class: 'card' },
+      h('h2', {}, t('hub.ai.allowed.title')),
+      rows.length > 0
+        ? h('div', { class: 'stack' }, ...rows)
+        : h('p', { class: 'note' }, t('hub.ai.allowed.none')),
+    )
+  }
+
   function render(): void {
     if (!data) return
     const current = data
@@ -352,6 +375,7 @@ export function aiPage(ctx: HubContext): View {
       h('section', { class: 'card' }, h('div', { class: 'stack' }, switchRow(current))),
       provider,
       shortcut.el,
+      allowedCard(current),
       conversationsCard(current),
     )
     if (focused) el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus()

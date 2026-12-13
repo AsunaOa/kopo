@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkApiKey } from './key'
 import {
+  allowAlways,
   allowedOrigin,
   assistantFile,
   baseUrlFor,
@@ -36,6 +37,7 @@ describe('assistant settings', () => {
       preset: 'mistral',
       models: { mistral: 'mistral-small-latest' },
       customBaseUrl: '',
+      alwaysAllow: [],
     })
     expect(parseAssistantSettings({ schemaVersion: 2, enabled: true })).toEqual(base)
     expect(parseAssistantSettings('junk')).toEqual(base)
@@ -43,6 +45,21 @@ describe('assistant settings', () => {
       ...base,
       enabled: true,
     })
+  })
+
+  it('remembers tools the user always allows, until the Hub forgets them', () => {
+    const one = allowAlways(base, 'kopo.timer/start')
+    expect(one.alwaysAllow).toEqual(['kopo.timer/start'])
+    expect(allowAlways(one, 'kopo.timer/start')).toBe(one)
+    // Not a plugin tool key: ignored.
+    expect(allowAlways(base, 'timer start').alwaysAllow).toEqual([])
+    expect(
+      parseAssistantSettings(
+        assistantFile({ ...base, alwaysAllow: ['kopo.notes/create', 'bad', 'kopo.notes/create'] }),
+      ).alwaysAllow,
+    ).toEqual(['kopo.notes/create'])
+    const forgot = changeAssistant(one, { type: 'forgetAllow', value: 'kopo.timer/start' })
+    expect(forgot.ok && forgot.settings.alwaysAllow).toEqual([])
   })
 
   it('fills the address of ready-made presets', () => {

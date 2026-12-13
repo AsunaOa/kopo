@@ -36,6 +36,9 @@ export interface ChatConfirm {
   lines: { name: string; value: string }[]
 }
 
+// How the user answered a ChatConfirm.
+export type ConfirmAnswer = 'no' | 'yes' | 'always'
+
 // Why a reply failed, in words the chat can explain.
 //   noKey         no key saved for this provider
 //   invalidKey    the provider refused the key
@@ -92,11 +95,13 @@ export const chatChannels = {
   stop: 'chat:stop',
   // Chat to main: start a new conversation.
   newConversation: 'chat:new',
+  // Chat to main: delete the current conversation.
+  deleteConversation: 'chat:delete',
   // Chat to main: open the Hub on the AI page.
   openSettings: 'chat:open-settings',
   // Chat to main: close the chat (Escape).
   close: 'chat:close',
-  // Chat to main: the answer to a ChatConfirm (id, yes).
+  // Chat to main: the answer to a ChatConfirm (id, ConfirmAnswer).
   answer: 'chat:answer',
   // Main to chat: the whole state changed.
   state: 'chat:state',
@@ -112,7 +117,9 @@ export interface ChatBridge {
   newConversation(): void
   openSettings(): void
   close(): void
-  answer(id: string, yes: boolean): void
+  answer(id: string, answer: ConfirmAnswer): void
+  // Deletes the current conversation; a new one starts.
+  deleteConversation(): void
   onState(handler: (state: ChatState) => void): void
   onDelta(handler: (text: string) => void): void
 }
@@ -129,6 +136,9 @@ export interface HubAssistant {
   // False when the system cannot encrypt, so no key can be saved.
   secureStorage: boolean
   conversations: number
+  // Tools Kopo uses without asking, with their names when the plugin is
+  // still there.
+  alwaysAllowed: { key: string; title: string; plugin: string }[]
 }
 
 export type AssistantCommand =

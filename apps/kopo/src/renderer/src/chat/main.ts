@@ -34,6 +34,10 @@ function el<K extends keyof HTMLElementTagNameMap>(
 const title = el('h1', 'title')
 const fresh = el('button', 'icon-button new')
 fresh.type = 'button'
+const trash = el('button', 'icon-button delete')
+trash.type = 'button'
+// The user pressed the bin: the bubble asks before deleting.
+let confirmingDelete = false
 const log = el('div', 'log')
 log.setAttribute('role', 'log')
 const form = el('form', 'composer')
@@ -44,7 +48,7 @@ const send = el('button', 'icon-button send')
 send.type = 'submit'
 form.append(input, send)
 document.body.append(el('header', 'header'), log, form)
-document.querySelector('header')?.append(title, fresh)
+document.querySelector('header')?.append(title, trash, fresh)
 
 // Width of the text inside a message, in CSS pixels.
 function textWidth(kind: 'kopo' | 'user'): number {
@@ -111,16 +115,46 @@ function confirmView(confirm: ChatConfirm): HTMLElement {
     for (const line of confirm.lines) list.append(el('dt', '', line.name), el('dd', '', line.value))
     box.append(list)
   }
+  // Off each time: always allowing is a choice made on purpose.
+  const always = el('label', 'always')
+  const check = el('input')
+  check.type = 'checkbox'
+  always.append(check, document.createTextNode(` ${t('chat.confirm.always')}`))
+  box.append(always)
   const buttons = el('div', 'answers')
   const yes = el('button', 'link yes', t('chat.confirm.yes'))
   const no = el('button', 'link', t('chat.confirm.no'))
   yes.type = 'button'
   no.type = 'button'
-  yes.addEventListener('click', () => bridge.answer(confirm.id, true))
-  no.addEventListener('click', () => bridge.answer(confirm.id, false))
+  yes.addEventListener('click', () => bridge.answer(confirm.id, check.checked ? 'always' : 'yes'))
+  no.addEventListener('click', () => bridge.answer(confirm.id, 'no'))
   buttons.append(yes, no)
   box.append(buttons)
   box.setAttribute('aria-label', `${t('chat.confirm.ask')} ${confirm.title}`)
+  return box
+}
+
+function deleteView(): HTMLElement {
+  const box = el('div', 'message confirm')
+  box.setAttribute('role', 'group')
+  box.append(renderText(t('chat.delete.ask'), textWidth('kopo'), ink))
+  const buttons = el('div', 'answers')
+  const yes = el('button', 'link yes', t('chat.delete.yes'))
+  const no = el('button', 'link', t('chat.confirm.no'))
+  yes.type = 'button'
+  no.type = 'button'
+  yes.addEventListener('click', () => {
+    confirmingDelete = false
+    bridge.deleteConversation()
+    input.focus()
+  })
+  no.addEventListener('click', () => {
+    confirmingDelete = false
+    render()
+  })
+  buttons.append(yes, no)
+  box.append(buttons)
+  box.setAttribute('aria-label', t('chat.delete.ask'))
   return box
 }
 
@@ -150,6 +184,8 @@ function render(): void {
     views.push(pendingView)
   }
   if (current.error) views.push(errorView(current.error, current))
+  if (current.messages.length === 0) confirmingDelete = false
+  if (confirmingDelete) views.push(deleteView())
   log.replaceChildren(...views)
   if (stick || current.replying) log.scrollTop = log.scrollHeight
   updateComposer()
@@ -179,6 +215,7 @@ function updateComposer(): void {
   send.setAttribute('aria-label', label)
   send.title = label
   send.disabled = !replying && (blocked || input.value.trim() === '')
+  trash.disabled = (state?.messages.length ?? 0) === 0
 }
 
 function applyTexts(): void {
@@ -186,6 +223,8 @@ function applyTexts(): void {
   title.replaceChildren(renderText(t('chat.title'), 200, ink))
   fresh.setAttribute('aria-label', t('chat.new'))
   fresh.title = t('chat.new')
+  trash.setAttribute('aria-label', t('chat.delete'))
+  trash.title = t('chat.delete')
   input.placeholder = t('chat.placeholder')
   input.setAttribute('aria-label', t('chat.placeholder'))
   log.setAttribute('aria-label', t('chat.log'))
@@ -225,8 +264,14 @@ input.addEventListener('input', () => {
   updateComposer()
 })
 fresh.addEventListener('click', () => {
+  confirmingDelete = false
   bridge.newConversation()
   input.focus()
+})
+trash.addEventListener('click', () => {
+  confirmingDelete = true
+  render()
+  log.scrollTop = log.scrollHeight
 })
 
 function show(next: ChatState): void {

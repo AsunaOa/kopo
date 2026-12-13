@@ -66,6 +66,9 @@ export interface AssistantSettings {
   models: Partial<Record<PresetId, string>>
   // The address of the custom OpenAI-compatible server.
   customBaseUrl: string
+  // Tools the user said Kopo may always use without asking, as
+  // "<plugin id>/<tool id>". Added from the chat, removed from the Hub.
+  alwaysAllow: string[]
 }
 
 export const defaultAssistantSettings: Readonly<AssistantSettings> = {
@@ -73,6 +76,7 @@ export const defaultAssistantSettings: Readonly<AssistantSettings> = {
   preset: 'anthropic',
   models: {},
   customBaseUrl: '',
+  alwaysAllow: [],
 }
 
 export function isPresetId(value: unknown): value is PresetId {
@@ -147,9 +151,30 @@ export function readiness(settings: AssistantSettings, hasKey: boolean): ReadyPr
   return undefined
 }
 
+export const maxAlwaysAllow = 100
+
+// "<plugin id>/<tool id>", as the manifest rules allow them.
+export function toolKey(pluginId: string, toolId: string): string {
+  return `${pluginId}/${toolId}`
+}
+
+export function isToolKey(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+\/[A-Za-z][A-Za-z0-9_-]{0,39}$/.test(value) &&
+    value.length <= 141
+  )
+}
+
+// The settings with this tool always allowed.
+export function allowAlways(settings: AssistantSettings, key: string): AssistantSettings {
+  if (!isToolKey(key) || settings.alwaysAllow.includes(key)) return settings
+  return { ...settings, alwaysAllow: [...settings.alwaysAllow, key].slice(-maxAlwaysAllow) }
+}
+
 // Whatever is in the file becomes usable settings. Nothing here throws.
 export function parseAssistantSettings(raw: unknown): AssistantSettings {
-  const settings: AssistantSettings = { ...defaultAssistantSettings, models: {} }
+  const settings: AssistantSettings = { ...defaultAssistantSettings, models: {}, alwaysAllow: [] }
   if (typeof raw !== 'object' || raw === null) return settings
   const value = raw as Record<string, unknown>
   if (value['schemaVersion'] !== assistantSchemaVersion) return settings
@@ -164,6 +189,10 @@ export function parseAssistantSettings(raw: unknown): AssistantSettings {
   }
   const base = checkBaseUrl(value['customBaseUrl'])
   if (base.ok) settings.customBaseUrl = base.url
+  const allowed = value['alwaysAllow']
+  if (Array.isArray(allowed)) {
+    settings.alwaysAllow = [...new Set(allowed.filter(isToolKey))].slice(-maxAlwaysAllow)
+  }
   return settings
 }
 
@@ -178,6 +207,8 @@ export type AssistantChange =
   // An empty model goes back to the preset's default.
   | { type: 'model'; value: string }
   | { type: 'baseUrl'; value: string }
+  // Kopo asks again before using this tool.
+  | { type: 'forgetAllow'; value: string }
 
 export type AssistantChangeResult =
   { ok: true; settings: AssistantSettings } | { ok: false; reason: 'invalid' | BaseUrlProblem }
@@ -213,6 +244,12 @@ export function changeAssistant(
       if (!checked.ok) return { ok: false, reason: checked.problem }
       return { ok: true, settings: { ...settings, customBaseUrl: checked.url } }
     }
+    case 'forgetAllow':
+      if (typeof value !== 'string') break
+      return {
+        ok: true,
+        settings: { ...settings, alwaysAllow: settings.alwaysAllow.filter((key) => key !== value) },
+      }
   }
   return { ok: false, reason: 'invalid' }
 }

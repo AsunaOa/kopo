@@ -202,6 +202,28 @@ describe('conversations', () => {
     expect(file.value).toEqual({ schemaVersion: 1, conversations: [] })
   })
 
+  it('deletes the current conversation only', async () => {
+    const file = memoryFile()
+    let n = 0
+    const store = createConversationStore(
+      file,
+      () => 1000,
+      () => `c${++n}`,
+    )
+    await store.append({ role: 'user', text: 'Keep me', at: 1 })
+    await store.startNew()
+    await store.append({ role: 'user', text: 'Delete me', at: 2 })
+    await store.deleteCurrent()
+    // The one before does not come back as current.
+    expect(await store.current()).toEqual([])
+    expect(parseConversations(file.value).map((c) => c.id)).toEqual(['c1'])
+    // A conversation not written to yet: nothing else goes.
+    await store.deleteCurrent()
+    expect(parseConversations(file.value).map((c) => c.id)).toEqual(['c1'])
+    await store.append({ role: 'user', text: 'New', at: 3 })
+    expect(parseConversations(file.value).map((c) => c.id)).toEqual(['c1', 'c3'])
+  })
+
   it('reads a file and drops what is wrong', () => {
     expect(
       parseConversations({

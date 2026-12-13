@@ -63,6 +63,8 @@ export interface ConversationStore {
   // Starts a new, empty conversation.
   startNew(): Promise<void>
   count(): Promise<number>
+  // Deletes the current conversation; the next message starts a new one.
+  deleteCurrent(): Promise<void>
   // Deletes every conversation.
   clear(): Promise<void>
 }
@@ -118,6 +120,14 @@ export function createConversationStore(
     },
     async count() {
       return (await data()).filter((conversation) => conversation.messages.length > 0).length
+    },
+    async deleteCurrent() {
+      const conversations = await data()
+      // A new conversation not written to yet: nothing to delete.
+      if (!fresh) conversations.pop()
+      // The one before is not current again: the next message starts anew.
+      fresh = true
+      await save(conversations)
     },
     async clear() {
       const conversations = await data()
