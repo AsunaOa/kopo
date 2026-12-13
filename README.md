@@ -31,6 +31,11 @@ Windows first. macOS and Linux later.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md). Please do not open
+a public issue for it.
+
 ## License
 
 [MIT](LICENSE)

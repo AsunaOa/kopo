@@ -31,6 +31,11 @@ Windows d'abord. macOS et Linux ensuite.
 
 Voir [CONTRIBUTING.md](CONTRIBUTING.md) (en anglais).
 
+## Sécurité
+
+Pour signaler une faille, voir [SECURITY.md](SECURITY.md) (en anglais). Merci
+de ne pas ouvrir de ticket public pour ça.
+
 ## Licence
 
 [MIT](LICENSE)
