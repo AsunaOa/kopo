@@ -9,6 +9,7 @@ import {
   type HubState,
   type PluginCommandResult,
 } from '../shared/hub'
+import type { AssistantCommandResult, HubAssistant } from '../shared/assistant/chat'
 
 const bridge: HubBridge = {
   getState: () => ipcRenderer.invoke(hubChannels.getState) as Promise<HubState>,
@@ -25,6 +26,19 @@ const bridge: HubBridge = {
     ipcRenderer.invoke(hubChannels.pluginCommand, command) as Promise<PluginCommandResult>,
   onPluginsChanged(handler) {
     ipcRenderer.on(hubChannels.pluginsChanged, () => handler())
+  },
+  getAssistant: () => ipcRenderer.invoke(hubChannels.getAssistant) as Promise<HubAssistant>,
+  runAssistantCommand: (command) =>
+    ipcRenderer.invoke(hubChannels.assistantCommand, command) as Promise<AssistantCommandResult>,
+  onAssistantChanged(handler) {
+    ipcRenderer.on(hubChannels.assistantChanged, () => handler())
+  },
+  onShowPage(handler) {
+    ipcRenderer.on(hubChannels.showPage, (_event, page: unknown) => {
+      if (page === 'general' || page === 'appearance' || page === 'plugins' || page === 'ai') {
+        handler(page)
+      }
+    })
   },
 }
 

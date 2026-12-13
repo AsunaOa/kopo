@@ -1,0 +1,394 @@
+// The AI page: Kopo's assistant. On or off, the provider, its API key (saved
+// or forgotten, never shown again), the model, the address of a custom
+// server, a connection test, the chat shortcut and the conversations kept
+// on this computer. The main process checks everything it gets.
+
+import type {
+  AssistantCommand,
+  AssistantCommandResult,
+  AssistantError,
+  HubAssistant,
+  TestResult,
+} from '../../../shared/assistant/chat'
+import { modelFor, presetIds, presets, type PresetId } from '../../../shared/assistant/settings'
+import type { MessageKey } from '../../../shared/i18n'
+import { row, section, type HubContext, type View } from './controls'
+import { h, uniqueId } from './dom'
+import { shortcutField } from './shortcut-field'
+
+const bridge = () => window.kopoHub
+
+const presetNames: Record<Exclude<PresetId, 'custom'>, string> = {
+  // Company names stay as they are in every language.
+  anthropic: 'Anthropic',
+  openai: 'OpenAI',
+  mistral: 'Mistral',
+  gemini: 'Gemini',
+}
+
+let listening = false
+let reloadPage: (() => void) | undefined
+
+export function aiPage(ctx: HubContext): View {
+  const { t } = ctx
+  let data: HubAssistant | undefined
+  // The last test, until something changes.
+  let test: { preset: PresetId; text: string; ok: boolean } | undefined
+  let testing = false
+  const body = h('div', { class: 'cards' })
+
+  const run = async (command: AssistantCommand): Promise<AssistantCommandResult> => {
+    const result = await bridge().runAssistantCommand(command)
+    if (command.type !== 'test') test = undefined
+    await load()
+    return result
+  }
+
+  function errorText(error: AssistantError): string {
+    return t(`hub.ai.error.${error.kind}` as MessageKey)
+  }
+
+  function testText(result: TestResult, model: string): { text: string; ok: boolean } {
+    if (!result.ok) {
+      const detail = result.error.detail ? ` (${result.error.detail})` : ''
+      return { text: errorText(result.error) + detail, ok: false }
+    }
+    if (result.modelFound === true) return { text: t('hub.ai.test.ok'), ok: true }
+    if (result.modelFound === false)
+      return { text: t('hub.ai.test.okNoModel', { model }), ok: true }
+    return { text: t('hub.ai.test.okNoList'), ok: true }
+  }
+
+  // A row of this page; `control` is built for each render.
+  function line(
+    label: string,
+    description: string | undefined,
+    control: HTMLElement,
+    note?: { text: string; error?: boolean },
+  ): HTMLElement {
+    const labelId = uniqueId('label')
+    control
+      .querySelectorAll('[data-labelled]')
+      .forEach((el) => el.setAttribute('aria-labelledby', labelId))
+    return h(
+      'div',
+      { class: 'row' },
+      h(
+        'div',
+        { class: 'row-text' },
+        h('p', { class: 'row-label', id: labelId }, label),
+        description ? h('p', { class: 'row-description' }, description) : undefined,
+        note
+          ? h(
+              'p',
+              { class: note.error ? 'error' : 'note', role: note.error ? 'alert' : 'status' },
+              note.text,
+            )
+          : undefined,
+      ),
+      h('div', { class: 'row-control setting-control' }, control),
+    )
+  }
+
+  function switchRow(current: HubAssistant): HTMLElement {
+    const on = current.settings.enabled
+    const button = h(
+      'button',
+      {
+        type: 'button',
+        role: 'switch',
+        class: 'switch',
+        'aria-checked': String(on),
+        'data-labelled': '',
+        'data-focus': 'enabled',
+      },
+      h('span', { class: 'switch-knob' }),
+    )
+    button.addEventListener('click', () => {
+      void run({ type: 'change', change: { type: 'enabled', value: !on } })
+    })
+    return line(t('hub.ai.enabled.label'), t('hub.ai.enabled.description'), button)
+  }
+
+  function providerRow(current: HubAssistant): HTMLElement {
+    const group = h('div', { class: 'choices', role: 'radiogroup', 'data-labelled': '' })
+    const buttons = presetIds.map((id) => {
+      const picked = current.settings.preset === id
+      const button = h(
+        'button',
+        {
+          type: 'button',
+          role: 'radio',
+          class: 'choice',
+          'aria-checked': String(picked),
+          'data-focus': `preset:${id}`,
+        },
+        id === 'custom' ? t('hub.ai.provider.custom') : presetNames[id],
+      )
+      button.tabIndex = picked ? 0 : -1
+      button.addEventListener('click', () => {
+        if (!picked) void run({ type: 'change', change: { type: 'preset', value: id } })
+      })
+      return button
+    })
+    group.append(...buttons)
+    group.addEventListener('keydown', (event) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key]
+      if (!step) return
+      event.preventDefault()
+      const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      buttons[(at + step + buttons.length) % buttons.length]?.click()
+    })
+    return line(t('hub.ai.provider.label'), t('hub.ai.provider.description'), group)
+  }
+
+  function keyRow(current: HubAssistant): HTMLElement {
+    const preset = current.settings.preset
+    const saved = current.keys[preset]
+    const control = h('div', { class: 'buttons' })
+    let note: { text: string; error?: boolean } = {
+      text: saved ? t('hub.ai.key.saved') : t('hub.ai.key.notSaved'),
+    }
+    if (!current.secureStorage) note = { text: t('hub.ai.key.noSecureStorage'), error: true }
+    const input = h('input', {
+      type: 'password',
+      class: 'field',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      placeholder: t('hub.ai.key.placeholder'),
+      'data-labelled': '',
+      'data-focus': 'key',
+    })
+    input.disabled = !current.secureStorage
+    const store = h('button', { type: 'button', class: 'button small' }, t('hub.ai.key.save'))
+    store.disabled = !current.secureStorage
+    const report = h('p', { class: 'error', role: 'alert', hidden: '' })
+    store.addEventListener('click', () => {
+      const value = input.value
+      if (!value) return
+      input.value = ''
+      void run({ type: 'key', value }).then((result) => {
+        if (result.ok) return
+        const message =
+          result.reason === 'badKey'
+            ? t('hub.ai.key.bad')
+            : result.reason === 'noSecureStorage'
+              ? t('hub.ai.key.noSecureStorage')
+              : t('hub.error.failed')
+        el.querySelector('[data-key-error]')?.replaceChildren(message)
+        el.querySelector('[data-key-error]')?.removeAttribute('hidden')
+      })
+    })
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') store.click()
+    })
+    control.append(input, store)
+    if (saved) {
+      const forget = h(
+        'button',
+        { type: 'button', class: 'button small danger', 'data-focus': 'forget' },
+        t('hub.ai.key.forget'),
+      )
+      forget.addEventListener('click', () => void run({ type: 'key', value: null }))
+      control.append(forget)
+    }
+    const site = presets[preset].keyPage
+    const description = site
+      ? t('hub.ai.key.description', { site })
+      : t('hub.ai.key.descriptionCustom')
+    const row = line(t('hub.ai.key.label'), description, control, note)
+    report.setAttribute('data-key-error', '')
+    row.querySelector('.row-text')?.append(report)
+    return row
+  }
+
+  function modelRow(current: HubAssistant): HTMLElement {
+    const preset = current.settings.preset
+    const listId = uniqueId('models')
+    const input = h('input', {
+      type: 'text',
+      class: 'field',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      list: listId,
+      maxlength: '128',
+      placeholder: presets[preset].defaultModel || 'llama3.3',
+      'data-labelled': '',
+      'data-focus': 'model',
+    })
+    input.value = current.settings.models[preset] ?? ''
+    const list = h('datalist', { id: listId })
+    list.append(...presets[preset].models.map((model) => h('option', { value: model })))
+    const report = h('p', { class: 'error', role: 'alert', hidden: '' })
+    const save = () => {
+      if (input.value.trim() === (current.settings.models[preset] ?? '')) return
+      void run({ type: 'change', change: { type: 'model', value: input.value } }).then((result) => {
+        if (result.ok) return
+        const message = el.querySelector('[data-model-error]')
+        message?.replaceChildren(t('hub.ai.model.invalid'))
+        message?.removeAttribute('hidden')
+      })
+    }
+    input.addEventListener('change', save)
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') save()
+    })
+    const description =
+      preset === 'custom'
+        ? t('hub.ai.model.descriptionCustom')
+        : t('hub.ai.model.description', { model: presets[preset].defaultModel })
+    const row = line(t('hub.ai.model.label'), description, h('div', {}, input, list))
+    report.setAttribute('data-model-error', '')
+    row.querySelector('.row-text')?.append(report)
+    return row
+  }
+
+  function baseUrlRow(current: HubAssistant): HTMLElement {
+    const input = h('input', {
+      type: 'url',
+      class: 'field wide',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      maxlength: '300',
+      placeholder: 'http://localhost:11434/v1',
+      'data-labelled': '',
+      'data-focus': 'baseUrl',
+    })
+    input.value = current.settings.customBaseUrl
+    const report = h('p', { class: 'error', role: 'alert', hidden: '' })
+    const save = () => {
+      if (input.value.trim() === current.settings.customBaseUrl) return
+      void run({ type: 'change', change: { type: 'baseUrl', value: input.value.trim() } }).then(
+        (result) => {
+          if (result.ok) return
+          const reason = ['insecure', 'credentials'].includes(result.reason)
+            ? result.reason
+            : 'invalid'
+          const message = el.querySelector('[data-url-error]')
+          message?.replaceChildren(t(`hub.ai.baseUrl.${reason}` as MessageKey))
+          message?.removeAttribute('hidden')
+        },
+      )
+    }
+    input.addEventListener('change', save)
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') save()
+    })
+    const row = line(t('hub.ai.baseUrl.label'), t('hub.ai.baseUrl.description'), input)
+    report.setAttribute('data-url-error', '')
+    row.querySelector('.row-text')?.append(report)
+    return row
+  }
+
+  function testRow(current: HubAssistant): HTMLElement {
+    const preset = current.settings.preset
+    const button = h(
+      'button',
+      { type: 'button', class: 'button', 'data-focus': 'test' },
+      testing ? t('hub.ai.test.running') : t('hub.ai.test.button'),
+    )
+    button.disabled = testing || !current.keys[preset]
+    button.addEventListener('click', () => {
+      testing = true
+      test = undefined
+      render()
+      void bridge()
+        .runAssistantCommand({ type: 'test' })
+        .then((result) => {
+          testing = false
+          const model = modelFor(current.settings)
+          test =
+            result.ok && result.test
+              ? { preset, ...testText(result.test, model) }
+              : { preset, text: t('hub.error.failed'), ok: false }
+          render()
+          el.querySelector<HTMLElement>('[data-focus="test"]')?.focus()
+        })
+    })
+    const shown = test?.preset === preset ? test : undefined
+    const note = shown ? { text: shown.text, error: !shown.ok } : undefined
+    return line(t('hub.ai.test.label'), t('hub.ai.test.description'), button, note)
+  }
+
+  function conversationsCard(current: HubAssistant): HTMLElement {
+    const clear = h(
+      'button',
+      { type: 'button', class: 'button danger', 'data-focus': 'clear' },
+      t('hub.ai.conversations.clear'),
+    )
+    clear.disabled = current.conversations === 0
+    clear.addEventListener('click', () => {
+      if (window.confirm(t('hub.ai.conversations.confirm'))) {
+        void run({ type: 'clearConversations' })
+      }
+    })
+    return h(
+      'section',
+      { class: 'card' },
+      h('h2', {}, t('hub.ai.conversations.title')),
+      line(t('hub.ai.conversations.count', { count: current.conversations }), undefined, clear),
+    )
+  }
+
+  function render(): void {
+    if (!data) return
+    const current = data
+    const focused = (document.activeElement as HTMLElement | null)?.dataset['focus']
+    const provider = h(
+      'section',
+      { class: 'card' },
+      h('h2', {}, t('hub.ai.provider.title')),
+      h(
+        'div',
+        { class: 'stack' },
+        providerRow(current),
+        current.settings.preset === 'custom' ? baseUrlRow(current) : undefined,
+        keyRow(current),
+        modelRow(current),
+        testRow(current),
+      ),
+    )
+    body.replaceChildren(
+      h('section', { class: 'card' }, h('div', { class: 'stack' }, switchRow(current))),
+      provider,
+      shortcut.el,
+      conversationsCard(current),
+    )
+    if (focused) el.querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus()
+  }
+
+  async function load(): Promise<void> {
+    data = await bridge().getAssistant()
+    render()
+  }
+
+  const shortcut = section('', [
+    row({
+      label: t('hub.ai.shortcut.label'),
+      description: t('hub.ai.shortcut.description'),
+      control: (labelId, report) => shortcutField(ctx, 'chatShortcut', labelId, report),
+    }),
+  ])
+
+  const heading = h('h1', { tabindex: '-1' }, t('hub.ai.title'))
+  const el = h(
+    'div',
+    { class: 'page' },
+    heading,
+    h(
+      'div',
+      { class: 'page-intro' },
+      h('p', {}, t('hub.ai.intro'), h('br'), h('span', { class: 'later' }, t('hub.ai.later'))),
+    ),
+    body,
+  )
+  reloadPage = () => {
+    if (el.isConnected) void load()
+  }
+  if (!listening) {
+    listening = true
+    bridge().onAssistantChanged(() => reloadPage?.())
+  }
+  void load()
+  return { el, update: (state) => shortcut.update(state) }
+}

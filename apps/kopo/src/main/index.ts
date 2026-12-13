@@ -1,10 +1,17 @@
-import { app, Menu } from 'electron'
+import { app, Menu, safeStorage } from 'electron'
 import { join } from 'node:path'
-import type { CompanionSettings } from '../shared/companion'
+import {
+  assistantMenuKey,
+  type CompanionPresence,
+  type CompanionSettings,
+  type MenuEntry,
+} from '../shared/companion'
 import type { HubChangeResult, HubState } from '../shared/hub'
 import { createTranslator, type Translate } from '../shared/i18n'
 import { appLocale, kopoScales, type AppLocale, type AppSettings } from '../shared/settings'
 import { createArcMenuHost, type ArcMenuHost } from './arc-menu-host'
+import { createAssistant, type Assistant } from './assistant'
+import { assistantMenuEntry } from './assistant/menu-entry'
 import { createCompanion, type Companion } from './companion-window'
 import type { CoreEvents } from './core-events'
 import { createEventBus } from './event-bus'
@@ -13,7 +20,7 @@ import { createHubWindow, type HubWindow } from './hub-window'
 import { createInputService, type InputService } from './input'
 import { createKopoDriver, type KopoDriver } from './kopo-driver'
 import { applyLaunchAtStartup, launchAtStartupAvailable } from './launch-at-startup'
-import { startPluginSystem, type PluginSystem } from './plugin-system'
+import { placeBesideKopo, startPluginSystem, type PluginSystem } from './plugin-system'
 import { registerPluginScheme } from './plugins/runtime'
 import { openSettingsFile } from './settings/settings-file'
 import { createShortcuts, type Shortcuts } from './shortcuts'
@@ -22,14 +29,18 @@ import { createTray, type KopoTray } from './tray'
 let companion: Companion | undefined
 let driver: KopoDriver | undefined
 // Kopo stays put while a plugin keeps it busy or a panel is open next to it.
-let busyWithActivity = false
+let pluginPresence: CompanionPresence = { status: null, activity: null }
 let panelOpen = false
+let chatOpen = false
+let thinking = false
+let pluginEntries: MenuEntry[] = []
 let input: InputService | undefined
 let arcMenu: ArcMenuHost | undefined
 let plugins: PluginSystem | undefined
 let shortcuts: Shortcuts | undefined
 let hub: HubWindow | undefined
 let hubPlugins: HubPluginsSide | undefined
+let assistant: Assistant | undefined
 // Kept here so the tray icon is not garbage collected.
 let tray: KopoTray | undefined
 
@@ -45,6 +56,22 @@ function showCompanionMenu(t: Translate): void {
     { type: 'separator' },
     { label: t('menu.quit'), click: () => app.quit() },
   ]).popup({ window: companion.window })
+}
+
+// Kopo stays put while a plugin keeps it busy, a panel or the chat is open,
+// or it thinks. The assistant's thinking shows over a plugin's activity.
+function showPresence(): void {
+  const activity = thinking ? 'thinking' : pluginPresence.activity
+  companion?.showPresence({ status: pluginPresence.status, activity })
+  driver?.setBusy(activity !== null || panelOpen || chatOpen)
+}
+
+// The chat with Kopo comes first in the arc menu while the assistant is on.
+function showMenu(t: Translate): void {
+  const entries = assistant?.enabled()
+    ? [assistantMenuEntry(t('assistant.menu')), ...pluginEntries]
+    : pluginEntries
+  companion?.showMenuEntries(entries)
 }
 
 function companionSettings(settings: AppSettings, locale: AppLocale): CompanionSettings {
@@ -90,12 +117,17 @@ if (!app.requestSingleInstanceLock()) {
       onMenuOpen: (open, keys) => arcMenu?.setOpen(open, keys),
       onWake: () => driver?.setSleeping(false),
       onRunAction: (key) => {
+        if (key === assistantMenuKey) {
+          assistant?.toggleChat()
+          return
+        }
         plugins?.host
           .runAction(key)
           .catch((error: unknown) => console.error(`Action ${key} failed:`, error))
       },
     })
-    companion.showSettings(companionSettings(settings, locale))
+    const kopo = companion
+    kopo.showSettings(companionSettings(settings, locale))
     input = createInputService(bus, 30, settings.keyboardActivity)
     driver = createKopoDriver({ companion, bus, input })
     driver.setWalks(settings.walks)
@@ -104,7 +136,7 @@ if (!app.requestSingleInstanceLock()) {
     const hubState = (): HubState => ({
       settings,
       locale: locale.ui,
-      shortcuts: shortcuts?.status() ?? { menu: 'off', hub: 'off' },
+      shortcuts: shortcuts?.status() ?? { menu: 'off', hub: 'off', chat: 'off' },
       launchAtStartupAvailable: launchAtStartupAvailable(),
       activityHookAvailable: input?.activityHookAvailable() ?? false,
       version: app.getVersion(),
@@ -123,12 +155,21 @@ if (!app.requestSingleInstanceLock()) {
       onCapture: (capturing) => shortcuts?.suspend(capturing),
       title: () => t('hub.title'),
       plugins: () => hubPlugins,
+      assistant: () => assistant,
     })
     shortcuts = createShortcuts({
       menu: () => arcMenu?.toggle(),
       hub: () => hub?.open(),
+      chat: () => assistant?.toggleChat(),
     })
-    shortcuts.apply(settings.menuShortcut, settings.hubShortcut)
+    // The chat shortcut is only taken while the assistant is on.
+    const applyShortcuts = (): void =>
+      shortcuts?.apply({
+        menu: settings.menuShortcut,
+        hub: settings.hubShortcut,
+        chat: assistant?.enabled() ? settings.chatShortcut : '',
+      })
+    applyShortcuts()
     shortcuts.onStatus(() => hub?.refresh())
 
     tray = createTray(companion, t, { openHub: () => hub?.open(), quit: () => app.quit() })
@@ -138,16 +179,46 @@ if (!app.requestSingleInstanceLock()) {
       () => locale.plugins,
       () => hub?.pluginsChanged(),
       (presence) => {
-        companion?.showPresence(presence)
-        busyWithActivity = presence.activity !== null
-        driver?.setBusy(busyWithActivity || panelOpen)
+        pluginPresence = presence
+        showPresence()
       },
       (open) => {
         panelOpen = open
-        driver?.setBusy(busyWithActivity || panelOpen)
+        // One bubble beside Kopo at a time.
+        if (open) assistant?.closeChat()
+        showPresence()
+      },
+      (entries) => {
+        pluginEntries = entries
+        showMenu(t)
       },
     )
     const system = plugins
+    assistant = createAssistant({
+      userData: app.getPath('userData'),
+      secrets: system.secrets,
+      secureStorage: () => safeStorage.isEncryptionAvailable(),
+      locale: () => locale.ui,
+      place: (size) => placeBesideKopo(kopo, size),
+      onChatOpen(open) {
+        chatOpen = open
+        if (open) system.host.openPanelOf()?.page.close()
+        showPresence()
+      },
+      onThinking(value) {
+        thinking = value
+        showPresence()
+      },
+      onEnabledChange() {
+        showMenu(t)
+        applyShortcuts()
+      },
+      onChanged: () => hub?.assistantChanged(),
+      openHub: () => hub?.open('ai'),
+    })
+    assistant
+      .start()
+      .catch((error: unknown) => console.error('The assistant did not start:', error))
     hubPlugins = createHubPlugins({
       host: system.host,
       pluginsDir: system.pluginsDir,
@@ -164,15 +235,17 @@ if (!app.requestSingleInstanceLock()) {
       if (nextLocale.ui !== locale.ui) {
         t = createTranslator(nextLocale.ui)
         tray?.setTranslator(t)
+        showMenu(t)
       }
       if (nextLocale.plugins !== locale.plugins) plugins?.host.localeChanged(nextLocale.plugins)
       locale = nextLocale
       companion?.showSettings(companionSettings(next, locale))
       if (
         next.menuShortcut !== previous.menuShortcut ||
-        next.hubShortcut !== previous.hubShortcut
+        next.hubShortcut !== previous.hubShortcut ||
+        next.chatShortcut !== previous.chatShortcut
       ) {
-        shortcuts?.apply(next.menuShortcut, next.hubShortcut)
+        applyShortcuts()
       }
       if (next.keyboardActivity !== previous.keyboardActivity) {
         input?.setActivityHook(next.keyboardActivity)
@@ -190,6 +263,7 @@ if (!app.requestSingleInstanceLock()) {
     tray?.destroy()
     shortcuts?.stop()
     hub?.stop()
+    assistant?.stop()
     // Stop the keyboard hook, or its thread can keep the process alive.
     arcMenu?.stop()
     driver?.stop()

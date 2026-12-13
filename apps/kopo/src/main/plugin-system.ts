@@ -12,7 +12,9 @@ import { createElectronPluginApi } from './plugins/api/electron'
 import type { Presence } from './plugins/api/presence'
 import type { SecretStore } from './plugins/api/secrets'
 import { createPluginHost, type PluginHost } from './plugins/host'
-import { placePanelFrame } from './plugins/panel-frame'
+import type { MenuEntry } from '../shared/companion'
+import type { Size } from '../shared/geometry'
+import { placePanelFrame, type PanelFrame, type PanelPlacement } from './plugins/panel-frame'
 
 export interface PluginSystem {
   host: PluginHost
@@ -33,6 +35,22 @@ function builtInPluginsDir(): string {
     : join(app.getAppPath(), '..', '..', 'plugins')
 }
 
+// A panel of this size beside Kopo, with its pixel bubble frame.
+export function placeBesideKopo(
+  companion: Companion,
+  size: Size,
+  style: PanelFrame['style'] = 'bubble',
+): PanelPlacement {
+  // Kopo's feet are the bottom centre of the companion window.
+  const bounds = companion.window.getBounds()
+  const kopo = {
+    x: bounds.x + bounds.width / 2 - kopoSize.width / 2,
+    y: bounds.y + bounds.height - kopoSize.height,
+    ...kopoSize,
+  }
+  return placePanelFrame(kopo, size, screen.getDisplayMatching(bounds).workArea, style)
+}
+
 export function startPluginSystem(
   companion: Companion,
   bus: CoreBus,
@@ -43,6 +61,8 @@ export function startPluginSystem(
   onPresence?: (presence: Presence) => void,
   // A plugin panel opened, or the last one closed.
   onPanelOpen?: (open: boolean) => void,
+  // The plugin actions for the arc menu changed.
+  onMenu: (entries: MenuEntry[]) => void = (entries) => companion.showMenuEntries(entries),
 ): PluginSystem {
   const userData = app.getPath('userData')
   const pluginsDir = join(userData, 'plugins')
@@ -57,17 +77,8 @@ export function startPluginSystem(
     devTools: !app.isPackaged,
     api: api.api,
     settings: api.settings,
-    placePanel(size, style) {
-      // Kopo's feet are the bottom centre of the companion window.
-      const bounds = companion.window.getBounds()
-      const kopo = {
-        x: bounds.x + bounds.width / 2 - kopoSize.width / 2,
-        y: bounds.y + bounds.height - kopoSize.height,
-        ...kopoSize,
-      }
-      return placePanelFrame(kopo, size, screen.getDisplayMatching(bounds).workArea, style)
-    },
-    onMenuChanged: (entries) => companion.showMenuEntries(entries),
+    placePanel: (size, style) => placeBesideKopo(companion, size, style),
+    onMenuChanged: onMenu,
     onChanged,
     onPanelOpen,
   })

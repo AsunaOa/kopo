@@ -1,0 +1,210 @@
+// The chat with Kopo, inside its pixel bubble. It shows the state the main
+// process sends, adds the reply's words as they come, and sends what the
+// user types. The main process does everything else.
+
+import type { AssistantError, ChatMessage, ChatState } from '../../../shared/assistant/chat'
+import { maxUserMessage } from '../../../shared/assistant/chat'
+import { createTranslator, type MessageKey, type Translate } from '../../../shared/i18n'
+import { renderText } from './pixel-text'
+
+const bridge = window.kopoChat
+const ink = '#2a2140'
+
+let state: ChatState | undefined
+let t: Translate = createTranslator('en')
+// The reply as it grows, between two states.
+let pending = ''
+
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className = '',
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag)
+  if (className) node.className = className
+  if (text !== undefined) node.textContent = text
+  return node
+}
+
+const title = el('h1', 'title')
+const fresh = el('button', 'icon-button new')
+fresh.type = 'button'
+const log = el('div', 'log')
+log.setAttribute('role', 'log')
+const form = el('form', 'composer')
+const input = el('textarea', 'input')
+input.rows = 1
+input.maxLength = maxUserMessage
+const send = el('button', 'icon-button send')
+send.type = 'submit'
+form.append(input, send)
+document.body.append(el('header', 'header'), log, form)
+document.querySelector('header')?.append(title, fresh)
+
+// Width of the text inside a message, in CSS pixels.
+function textWidth(kind: 'kopo' | 'user'): number {
+  const full = log.clientWidth - 8
+  return Math.max(80, kind === 'user' ? full * 0.82 - 16 : full - 16)
+}
+
+function message(kind: 'kopo' | 'user' | 'error', text: string, extra?: HTMLElement): HTMLElement {
+  const box = el('div', `message ${kind}`)
+  const who = el('span', 'sr-only', kind === 'user' ? `${t('chat.you')}: ` : 'Kopo: ')
+  box.append(who, renderText(text, textWidth(kind === 'user' ? 'user' : 'kopo'), ink))
+  if (extra) box.append(extra)
+  return box
+}
+
+function thinkingDots(): HTMLElement {
+  const box = el('div', 'message kopo thinking')
+  box.append(el('span', 'dot'), el('span', 'dot'), el('span', 'dot'))
+  box.append(el('span', 'sr-only', t('chat.thinking')))
+  return box
+}
+
+function settingsButton(): HTMLElement {
+  const button = el('button', 'link', t('chat.settings'))
+  button.type = 'button'
+  button.addEventListener('click', () => bridge.openSettings())
+  return button
+}
+
+function errorView(error: AssistantError, current: ChatState): HTMLElement {
+  const text = t(`chat.error.${error.kind}` as MessageKey, {
+    host: current.host,
+    model: current.model,
+  })
+  const extra = el('div', 'error-extra')
+  if (error.detail) extra.append(el('p', 'detail', error.detail))
+  if (['noKey', 'invalidKey', 'model', 'quota'].includes(error.kind)) extra.append(settingsButton())
+  return message('error', text, extra)
+}
+
+function messageView(item: ChatMessage): HTMLElement {
+  const text = item.cut ? `${item.text} ${t('chat.cut')}` : item.text
+  return message(item.role === 'user' ? 'user' : 'kopo', text)
+}
+
+let pendingView: HTMLElement | undefined
+
+function render(): void {
+  if (!state) return
+  const current = state
+  const stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40
+  const views: HTMLElement[] = []
+  if (current.messages.length === 0 && !current.setup) views.push(message('kopo', t('chat.empty')))
+  views.push(...current.messages.map(messageView))
+  if (current.setup) {
+    views.push(message('error', t(`chat.setup.${current.setup}` as MessageKey), settingsButton()))
+  }
+  pendingView = undefined
+  if (current.replying) {
+    pendingView = pending ? message('kopo', pending) : thinkingDots()
+    views.push(pendingView)
+  }
+  if (current.error) views.push(errorView(current.error, current))
+  log.replaceChildren(...views)
+  if (stick || current.replying) log.scrollTop = log.scrollHeight
+  updateComposer()
+}
+
+// Only the reply is drawn again for each new piece of text, once a frame.
+let frame = 0
+function renderPending(): void {
+  if (frame) return
+  frame = requestAnimationFrame(() => {
+    frame = 0
+    if (!state?.replying) return
+    const next = message('kopo', pending)
+    if (pendingView?.isConnected) pendingView.replaceWith(next)
+    else log.append(next)
+    pendingView = next
+    log.scrollTop = log.scrollHeight
+  })
+}
+
+function updateComposer(): void {
+  const replying = state?.replying ?? false
+  const blocked = state?.setup !== undefined
+  input.disabled = blocked
+  send.classList.toggle('stop', replying)
+  const label = replying ? t('chat.stop') : t('chat.send')
+  send.setAttribute('aria-label', label)
+  send.title = label
+  send.disabled = !replying && (blocked || input.value.trim() === '')
+}
+
+function applyTexts(): void {
+  // The name in the pixel font, like the messages.
+  title.replaceChildren(renderText(t('chat.title'), 200, ink))
+  fresh.setAttribute('aria-label', t('chat.new'))
+  fresh.title = t('chat.new')
+  input.placeholder = t('chat.placeholder')
+  input.setAttribute('aria-label', t('chat.placeholder'))
+  log.setAttribute('aria-label', t('chat.log'))
+}
+
+function grow(): void {
+  input.style.height = 'auto'
+  input.style.height = `${Math.min(input.scrollHeight, 96)}px`
+}
+
+function submit(): void {
+  if (state?.replying) {
+    bridge.stop()
+    return
+  }
+  const text = input.value.trim()
+  if (!text || state?.setup) return
+  bridge.send(text)
+  input.value = ''
+  grow()
+  updateComposer()
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault()
+  submit()
+})
+input.addEventListener('keydown', (event) => {
+  // Enter sends, Shift+Enter makes a new line.
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault()
+    if (!state?.replying) submit()
+  }
+})
+input.addEventListener('input', () => {
+  grow()
+  updateComposer()
+})
+fresh.addEventListener('click', () => {
+  bridge.newConversation()
+  input.focus()
+})
+
+function show(next: ChatState): void {
+  const localeChanged = !state || state.locale !== next.locale
+  state = next
+  pending = next.pending
+  if (localeChanged) {
+    t = createTranslator(next.locale)
+    document.documentElement.lang = next.locale
+    applyTexts()
+  }
+  render()
+}
+
+bridge.onState(show)
+bridge.onDelta((text) => {
+  pending += text
+  renderPending()
+})
+void bridge.getState().then((initial) => {
+  if (!state) show(initial)
+  input.focus()
+})
+window.addEventListener('focus', () => input.focus())
+// The core also closes the chat on Escape; this catches it inside the page too.
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') bridge.close()
+})

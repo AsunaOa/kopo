@@ -1,5 +1,6 @@
 // Shared between the main process, the Hub preload and the Hub renderer.
 
+import type { AssistantCommand, AssistantCommandResult, HubAssistant } from './assistant/chat'
 import type { Locale } from './i18n'
 import type { SettingContribution } from '@kopo/plugin-api/manifest'
 import type { PluginProblem } from './plugin-problem'
@@ -20,7 +21,18 @@ export const hubChannels = {
   pluginCommand: 'hub:plugin-command',
   // Main to Hub: plugins changed; ask for them again.
   pluginsChanged: 'hub:plugins-changed',
-} as const
+  // Hub to main (invoke): the HubAssistant (the AI page).
+  getAssistant: 'hub:get-assistant',
+  // Hub to main (invoke): run an AssistantCommand.
+  assistantCommand: 'hub:assistant-command',
+  // Main to Hub: the assistant changed; ask for it again.
+  assistantChanged: 'hub:assistant-changed',
+  // Main to Hub: show this page.
+  showPage: 'hub:show-page',
+}
+
+// The pages the main process can ask the Hub to show.
+export type HubPage = 'general' | 'appearance' | 'plugins' | 'ai'
 
 // ok: registered. off: no shortcut set. taken: another app holds it.
 export type ShortcutStatus = 'ok' | 'off' | 'taken'
@@ -28,6 +40,7 @@ export type ShortcutStatus = 'ok' | 'off' | 'taken'
 export interface ShortcutStatuses {
   menu: ShortcutStatus
   hub: ShortcutStatus
+  chat: ShortcutStatus
 }
 
 export interface HubState {
@@ -55,6 +68,10 @@ export interface HubBridge {
   getPlugins(): Promise<HubPlugins>
   runPluginCommand(command: PluginCommand): Promise<PluginCommandResult>
   onPluginsChanged(handler: () => void): void
+  getAssistant(): Promise<HubAssistant>
+  runAssistantCommand(command: AssistantCommand): Promise<AssistantCommandResult>
+  onAssistantChanged(handler: () => void): void
+  onShowPage(handler: (page: HubPage) => void): void
 }
 
 // The Plugins page.

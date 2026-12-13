@@ -17,7 +17,7 @@ export function shortcutKeys(t: Translate, value: string): string[] {
   })
 }
 
-export type ShortcutKey = 'menuShortcut' | 'hubShortcut'
+export type ShortcutKey = 'menuShortcut' | 'hubShortcut' | 'chatShortcut'
 
 // Only one field records at a time.
 let stopRecording: (() => void) | undefined
@@ -29,7 +29,7 @@ export function shortcutField(
   report: (message: string | undefined) => void,
 ): View {
   const { t } = ctx
-  const status = key === 'menuShortcut' ? 'menu' : 'hub'
+  const status = ({ menuShortcut: 'menu', hubShortcut: 'hub', chatShortcut: 'chat' } as const)[key]
   const keys = h('span', { class: 'keys', 'aria-labelledby': labelId, role: 'status' })
   const change = h('button', { type: 'button', class: 'button' }, t('hub.shortcut.change'))
   const off = h('button', { type: 'button', class: 'button' }, t('hub.shortcut.turnOff'))

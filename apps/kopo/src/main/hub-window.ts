@@ -11,7 +11,8 @@ import {
   type IpcMainInvokeEvent,
 } from 'electron'
 import { join } from 'node:path'
-import { hubChannels, type HubChangeResult, type HubState } from '../shared/hub'
+import { hubChannels, type HubChangeResult, type HubPage, type HubState } from '../shared/hub'
+import type { Assistant } from './assistant'
 import type { HubPluginsSide } from './hub-plugins'
 import { logoImage } from './logo-image'
 
@@ -23,14 +24,19 @@ export interface HubWindowOptions {
   title(): string
   // The Plugins page, once the plugin system runs.
   plugins(): HubPluginsSide | undefined
+  // The AI page.
+  assistant(): Assistant | undefined
 }
 
 export interface HubWindow {
-  open(): void
+  // Opens the Hub, on `page` when given.
+  open(page?: HubPage): void
   // Sends the new state to an open Hub and updates its title.
   refresh(): void
   // Tells an open Hub to read the plugins again.
   pluginsChanged(): void
+  // Tells an open Hub to read the assistant again.
+  assistantChanged(): void
   // Asks for a folder, in a dialog over the Hub.
   pickFolder(title: string): Promise<string | undefined>
   stop(): void
@@ -66,11 +72,21 @@ export function createHubWindow(options: HubWindowOptions): HubWindow {
     if (!fromHub(event)) throw new Error('Not the Hub')
     return options.plugins()?.run(command) ?? { ok: false, reason: 'failed' }
   })
+  ipcMain.handle(hubChannels.getAssistant, async (event) => {
+    if (!fromHub(event)) throw new Error('Not the Hub')
+    const assistant = options.assistant()
+    if (!assistant) throw new Error('The assistant is not ready')
+    return assistant.hubView()
+  })
+  ipcMain.handle(hubChannels.assistantCommand, async (event, command: unknown) => {
+    if (!fromHub(event)) throw new Error('Not the Hub')
+    return options.assistant()?.runHubCommand(command) ?? { ok: false, reason: 'failed' }
+  })
   ipcMain.on(hubChannels.capture, (event, value: unknown) => {
     if (fromHub(event) && typeof value === 'boolean') setCapturing(value)
   })
 
-  function create(): BrowserWindow {
+  function create(page?: HubPage): BrowserWindow {
     const next = new BrowserWindow({
       width: 860,
       height: 640,
@@ -94,6 +110,11 @@ export function createHubWindow(options: HubWindowOptions): HubWindow {
       next.show()
       next.focus()
     })
+    if (page) {
+      next.webContents.once('did-finish-load', () => {
+        next.webContents.send(hubChannels.showPage, page)
+      })
+    }
     // The page sets no title of its own; the main process keeps it translated.
     next.on('page-title-updated', (event) => event.preventDefault())
     next.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -110,11 +131,12 @@ export function createHubWindow(options: HubWindowOptions): HubWindow {
   }
 
   return {
-    open() {
+    open(page) {
       if (!win || win.isDestroyed()) {
-        win = create()
+        win = create(page)
         return
       }
+      if (page) win.webContents.send(hubChannels.showPage, page)
       if (win.isMinimized()) win.restore()
       win.show()
       win.focus()
@@ -126,6 +148,9 @@ export function createHubWindow(options: HubWindowOptions): HubWindow {
     },
     pluginsChanged() {
       if (win && !win.isDestroyed()) win.webContents.send(hubChannels.pluginsChanged)
+    },
+    assistantChanged() {
+      if (win && !win.isDestroyed()) win.webContents.send(hubChannels.assistantChanged)
     },
     async pickFolder(title) {
       const options = { title, properties: ['openDirectory' as const] }
@@ -140,6 +165,8 @@ export function createHubWindow(options: HubWindowOptions): HubWindow {
       ipcMain.removeHandler(hubChannels.pluginCommand)
       ipcMain.removeHandler(hubChannels.getState)
       ipcMain.removeHandler(hubChannels.change)
+      ipcMain.removeHandler(hubChannels.getAssistant)
+      ipcMain.removeHandler(hubChannels.assistantCommand)
       ipcMain.removeAllListeners(hubChannels.capture)
       if (win && !win.isDestroyed()) win.destroy()
     },

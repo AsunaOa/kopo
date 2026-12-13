@@ -5,6 +5,7 @@ const preloads = {
   index: resolve(__dirname, 'src/preload/index.ts'),
   plugin: resolve(__dirname, 'src/preload/plugin.ts'),
   hub: resolve(__dirname, 'src/preload/hub.ts'),
+  chat: resolve(__dirname, 'src/preload/chat.ts'),
 }
 
 export default defineConfig(({ mode }) => {
@@ -35,16 +36,17 @@ export default defineConfig(({ mode }) => {
       },
     },
     preload: {
-      // The companion's and the Hub's bridges, and the plugin runtimes' `window.kopo`.
+      // The companion's, the Hub's and the chat's bridges, and the plugin runtimes' `window.kopo`.
       build: { rollupOptions: { input: preloads } },
     },
-    // The companion and the Hub. preview.html is dev only and not built.
+    // The companion, the Hub and the chat. preview.html is dev only and not built.
     renderer: {
       build: {
         rollupOptions: {
           input: {
             index: resolve(__dirname, 'src/renderer/index.html'),
             hub: resolve(__dirname, 'src/renderer/hub.html'),
+            chat: resolve(__dirname, 'src/renderer/chat.html'),
           },
         },
       },

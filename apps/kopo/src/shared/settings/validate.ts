@@ -32,6 +32,7 @@ const checks: { [K in SettingKey]: Check<K> } = {
   launchAtStartup: boolean,
   menuShortcut: shortcut,
   hubShortcut: shortcut,
+  chatShortcut: shortcut,
   menuCloseMode: oneOf(closeModes),
   keyboardActivity: boolean,
   skin: oneOf(skinIds),
@@ -54,7 +55,7 @@ export function checkSetting<K extends SettingKey>(
 export type ChangeResult =
   | { ok: true; settings: AppSettings }
   // `invalid`: not a known setting or not an allowed value. `sameShortcut`:
-  // the menu and the Hub cannot share a shortcut.
+  // two global shortcuts cannot be the same.
   | { ok: false; reason: 'invalid' | 'sameShortcut' }
 
 // Applies one change from the Hub. `key` and `value` come from a renderer, so
@@ -64,9 +65,8 @@ export function changeSetting(settings: AppSettings, key: unknown, value: unknow
   const checked = checkSetting(key, value)
   if (checked === undefined) return { ok: false, reason: 'invalid' }
   const next = { ...settings, [key]: checked }
-  if (next.menuShortcut !== '' && next.menuShortcut === next.hubShortcut) {
-    return { ok: false, reason: 'sameShortcut' }
-  }
+  const shortcuts = [next.menuShortcut, next.hubShortcut, next.chatShortcut].filter(Boolean)
+  if (new Set(shortcuts).size !== shortcuts.length) return { ok: false, reason: 'sameShortcut' }
   return { ok: true, settings: next }
 }
 

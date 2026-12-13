@@ -713,3 +713,21 @@ select.field {
   outline: 3px solid var(--lilac);
   outline-offset: 1px;
 }
+
+/* AI */
+
+.page-intro .later {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.field.wide {
+  width: 280px;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}

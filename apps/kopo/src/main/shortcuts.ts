@@ -1,5 +1,5 @@
-// The two global shortcuts from the settings: one opens the arc menu, the
-// other the Hub. Registration can fail when another app holds the keys
+// The global shortcuts from the settings: the arc menu, the Hub and the chat
+// with Kopo. Registration can fail when another app holds the keys
 // (PowerToys Run takes Alt+Space), so each has a status the Hub shows.
 
 import { globalShortcut } from 'electron'
@@ -8,11 +8,15 @@ import type { ShortcutStatus, ShortcutStatuses } from '../shared/hub'
 export interface ShortcutActions {
   menu(): void
   hub(): void
+  chat(): void
 }
+
+type Name = keyof ShortcutActions
+const names: readonly Name[] = ['menu', 'hub', 'chat']
 
 export interface Shortcuts {
   // Registers these accelerators ('' for none) in place of the current ones.
-  apply(menu: string, hub: string): void
+  apply(accelerators: Record<Name, string>): void
   status(): ShortcutStatuses
   // While the Hub records a new shortcut, the current ones are let go so
   // the keys reach the Hub.
@@ -21,12 +25,14 @@ export interface Shortcuts {
   stop(): void
 }
 
-type Name = keyof ShortcutActions
-
 export function createShortcuts(actions: ShortcutActions): Shortcuts {
-  const wanted: Record<Name, string> = { menu: '', hub: '' }
-  const held: Record<Name, string | undefined> = { menu: undefined, hub: undefined }
-  const statuses: ShortcutStatuses = { menu: 'off', hub: 'off' }
+  const wanted: Record<Name, string> = { menu: '', hub: '', chat: '' }
+  const held: Record<Name, string | undefined> = {
+    menu: undefined,
+    hub: undefined,
+    chat: undefined,
+  }
+  const statuses: ShortcutStatuses = { menu: 'off', hub: 'off', chat: 'off' }
   const listeners = new Set<(statuses: ShortcutStatuses) => void>()
   let suspended = false
 
@@ -54,19 +60,17 @@ export function createShortcuts(actions: ShortcutActions): Shortcuts {
   }
 
   function refresh(): void {
-    release('menu')
-    release('hub')
+    names.forEach(release)
     if (suspended) return
-    const next: ShortcutStatuses = { menu: take('menu'), hub: take('hub') }
-    if (next.menu === statuses.menu && next.hub === statuses.hub) return
+    const next: ShortcutStatuses = { menu: take('menu'), hub: take('hub'), chat: take('chat') }
+    if (names.every((name) => next[name] === statuses[name])) return
     Object.assign(statuses, next)
     for (const listener of listeners) listener({ ...statuses })
   }
 
   return {
-    apply(menu, hub) {
-      wanted.menu = menu
-      wanted.hub = hub
+    apply(accelerators) {
+      Object.assign(wanted, accelerators)
       refresh()
     },
     status: () => ({ ...statuses }),
@@ -80,8 +84,7 @@ export function createShortcuts(actions: ShortcutActions): Shortcuts {
     },
     stop() {
       listeners.clear()
-      release('menu')
-      release('hub')
+      names.forEach(release)
     },
   }
 }

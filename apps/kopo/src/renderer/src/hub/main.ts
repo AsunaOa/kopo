@@ -84,6 +84,7 @@ function show(id: PageId): void {
   render()
 }
 
+bridge.onShowPage((id) => show(id))
 bridge.onState((next) => {
   state = next
   render()

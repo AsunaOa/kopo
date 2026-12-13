@@ -133,6 +133,16 @@ describe('changeSetting', () => {
     const off = changeSetting({ ...defaultSettings, hubShortcut: '' }, 'menuShortcut', '')
     expect(off.ok).toBe(true)
   })
+
+  it('keeps the chat shortcut apart from the other two', () => {
+    expect(defaultSettings.chatShortcut).toBe('Alt+Shift+Space')
+    expect(changeSetting(defaultSettings, 'chatShortcut', 'Alt+Shift+K')).toEqual({
+      ok: false,
+      reason: 'sameShortcut',
+    })
+    const none = { ...defaultSettings, menuShortcut: '', hubShortcut: '' }
+    expect(changeSetting(none, 'chatShortcut', '').ok).toBe(true)
+  })
 })
 
 describe('normalizeShortcut', () => {

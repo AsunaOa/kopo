@@ -29,6 +29,8 @@ export interface AppSettings {
   // Electron accelerators, such as "Alt+Space". An empty string means no shortcut.
   menuShortcut: string
   hubShortcut: string
+  // Opens the chat with Kopo, while the assistant is on.
+  chatShortcut: string
   menuCloseMode: CloseModeSetting
   // Key and mouse presses through the optional global hook. Off means no hook at all.
   keyboardActivity: boolean
@@ -50,6 +52,7 @@ export const defaultSettings: Readonly<AppSettings> = {
   launchAtStartup: false,
   menuShortcut: 'Alt+Space',
   hubShortcut: 'Alt+Shift+K',
+  chatShortcut: 'Alt+Shift+Space',
   menuCloseMode: 'auto',
   keyboardActivity: true,
   skin: 'kopo.pixel',
