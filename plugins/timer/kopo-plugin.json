@@ -48,14 +48,19 @@
       {
         "id": "start",
         "title": "Start a timer",
-        "description": "Starts the timer for a number of minutes. Kopo shows the time left and says when it is up. Fails when a timer already runs or is paused: stop it first if the user wants a new one.",
+        "description": "Starts the timer for some minutes and seconds (up to 99 min 59 s; give at least one of the two). Kopo shows the time left and says when it is up. Fails when a timer already runs or is paused: stop it first if the user wants a new one.",
         "input": {
           "minutes": {
             "type": "integer",
-            "description": "Length of the timer in minutes, 1 to 99.",
-            "required": true,
-            "min": 1,
+            "description": "Whole minutes, 0 to 99.",
+            "min": 0,
             "max": 99
+          },
+          "seconds": {
+            "type": "integer",
+            "description": "Seconds on top of the minutes, 0 to 59. For 90 seconds, give 1 minute and 30 seconds.",
+            "min": 0,
+            "max": 59
           }
         }
       },

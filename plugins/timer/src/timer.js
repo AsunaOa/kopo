@@ -178,3 +178,21 @@ export function describeState(state, now) {
     lengthMinutes: Math.round(state.durationMs / 6000) / 10,
   }
 }
+
+/**
+ * The length the assistant asked for, in milliseconds: minutes and seconds,
+ * either may be left out. Undefined when it is 0 or longer than the panel
+ * allows (99:59).
+ * @param {unknown} minutes
+ * @param {unknown} seconds
+ */
+export function toolDuration(minutes, seconds) {
+  const whole = (/** @type {unknown} */ value) =>
+    value === undefined
+      ? 0
+      : typeof value === 'number' && Number.isInteger(value) && value >= 0
+        ? value
+        : NaN
+  const ms = (whole(minutes) * 60 + whole(seconds)) * 1000
+  return Number.isFinite(ms) && ms > 0 && ms <= maxPanelMs ? ms : undefined
+}

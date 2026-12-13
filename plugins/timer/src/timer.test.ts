@@ -12,6 +12,7 @@ import {
   spoken,
   start,
   stepDigit,
+  toolDuration,
 } from './timer.js'
 
 const minute = 60_000
@@ -138,5 +139,18 @@ describe('describeState', () => {
       secondsLeft: 60,
       lengthMinutes: 1.5,
     })
+  })
+})
+
+describe('toolDuration', () => {
+  it('takes minutes, seconds or both, up to 99:59', () => {
+    expect(toolDuration(5, undefined)).toBe(5 * minute)
+    expect(toolDuration(undefined, 30)).toBe(30_000)
+    expect(toolDuration(1, 30)).toBe(90_000)
+    expect(toolDuration(99, 59)).toBe((99 * 60 + 59) * 1000)
+    expect(toolDuration(undefined, undefined)).toBeUndefined()
+    expect(toolDuration(0, 0)).toBeUndefined()
+    expect(toolDuration(100, 0)).toBeUndefined()
+    expect(toolDuration(1.5, 0)).toBeUndefined()
   })
 })

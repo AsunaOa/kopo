@@ -13,6 +13,7 @@ import {
   sameState,
   spoken,
   start,
+  toolDuration,
 } from './src/timer.js'
 import { text } from './src/strings.js'
 
@@ -113,10 +114,11 @@ kopo.tools.onCall('start', async ({ input }) => {
       `A timer is already ${state.status}, with ${spoken(remaining(state, now))} left.`,
     )
   }
-  const durationMs = Number(input['minutes']) * 60_000
+  const durationMs = toolDuration(input['minutes'], input['seconds'])
+  if (durationMs === undefined) throw new Error('Give a length from 1 second to 99 min 59 s.')
   await kopo.storage.set(key, start(durationMs, now))
   await check()
-  return { started: true, minutes: Number(input['minutes']) }
+  return { started: true, length: spoken(durationMs) }
 })
 
 kopo.tools.onCall('status', async () => describeState(await load(), Date.now()))
