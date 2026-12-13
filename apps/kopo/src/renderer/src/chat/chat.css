@@ -25,7 +25,8 @@
 body {
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* Never scrolls as a whole, not even from a script: only the log does. */
+  overflow: clip;
   padding: 6px 8px 8px;
   user-select: none;
 }
@@ -117,6 +118,8 @@ body {
 }
 
 .message {
+  /* Keeps its hidden screen reader text inside the log's scroll area. */
+  position: relative;
   max-width: 100%;
   padding: 6px 7px 4px;
   background: var(--paper);
