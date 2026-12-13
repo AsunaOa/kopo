@@ -133,7 +133,13 @@ async function save() {
   }
   try {
     await kopo.storage.set(noteKey(id), { html })
-    index = saveEntry(index, id, editor.innerText, Date.now())
+    // Read again: Kopo's assistant may have written a note meanwhile.
+    index = saveEntry(
+      parseIndex(await kopo.storage.get(indexKey)),
+      id,
+      editor.innerText,
+      Date.now(),
+    )
     await kopo.storage.set(indexKey, index)
     errorText.hidden = true
   } catch (error) {
@@ -144,7 +150,7 @@ async function save() {
 }
 
 async function forget(/** @type {string} */ id) {
-  index = removeEntry(index, id)
+  index = removeEntry(parseIndex(await kopo.storage.get(indexKey)), id)
   await kopo.storage.remove(noteKey(id))
   await kopo.storage.set(indexKey, index)
 }

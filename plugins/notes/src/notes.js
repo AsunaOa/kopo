@@ -148,3 +148,40 @@ export function when(time, now, language, t) {
     ...(sameYear ? {} : { year: 'numeric' }),
   }).format(date)
 }
+
+/** @param {string} text */
+const escape = (text) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+/**
+ * A note's HTML from plain text, one <div> a line, as the editor writes it.
+ * Used when Kopo's assistant writes a note.
+ * @param {string} text
+ */
+export function htmlFromText(text) {
+  return text
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => `<div>${line === '' ? '<br>' : escape(line)}</div>`)
+    .join('')
+}
+
+/** @type {Record<string, string>} */
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', '#39': "'" }
+
+/**
+ * A note's text from its HTML, lines kept, for the assistant to read. Tags
+ * go, so nothing in a note reaches the model as markup.
+ * @param {string} html
+ */
+export function textFromHtml(html) {
+  return html
+    .replace(/<(script|style|template)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(div|p|li)>/gi, '\n')
+    .replace(/<li[^>]*>/gi, '- ')
+    .replace(/<[^>]*>/g, '')
+    .replace(/&(#?\w+);/g, (match, name) => entities[name] ?? match)
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}

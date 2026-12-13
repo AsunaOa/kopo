@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "author": "Asuna",
   "description": "A timer in the arc menu. Kopo tells you when time is up.",
-  "kopoApi": "^1.2",
+  "kopoApi": "^1.4",
   "main": "main.js",
   "activation": ["onStartup"],
   "permissions": ["notifications"],
@@ -42,6 +42,34 @@
         "label": "Show a notification when time is up",
         "description": "Kopo always says it in a bubble too.",
         "default": true
+      }
+    ],
+    "tools": [
+      {
+        "id": "start",
+        "title": "Start a timer",
+        "description": "Starts the timer for a number of minutes. Kopo shows the time left and says when it is up. Fails when a timer already runs or is paused: stop it first if the user wants a new one.",
+        "input": {
+          "minutes": {
+            "type": "integer",
+            "description": "Length of the timer in minutes, 1 to 99.",
+            "required": true,
+            "min": 1,
+            "max": 99
+          }
+        }
+      },
+      {
+        "id": "status",
+        "title": "Check the timer",
+        "description": "Says whether a timer runs or is paused, and how many seconds are left.",
+        "changes": false
+      },
+      {
+        "id": "stop",
+        "title": "Stop the timer",
+        "description": "Stops the timer that runs or is paused.",
+        "input": {}
       }
     ]
   }

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { newId, parseIndex, removeEntry, saveEntry, sorted, summary, when } from './notes.js'
+import {
+  htmlFromText,
+  newId,
+  parseIndex,
+  removeEntry,
+  saveEntry,
+  sorted,
+  summary,
+  textFromHtml,
+  when,
+} from './notes.js'
 import { pick, strings } from './strings.js'
 
 const entry = (id: string, updatedAt: number) => ({
@@ -96,5 +106,23 @@ describe('notes strings', () => {
     for (const [language, texts] of Object.entries(strings)) {
       expect(Object.keys(texts).sort(), language).toEqual(english)
     }
+  })
+})
+
+describe('notes written and read by the assistant', () => {
+  it("turns plain text into the editor's HTML, escaped", () => {
+    expect(htmlFromText('Shopping\n\n<b>milk</b> & eggs')).toBe(
+      '<div>Shopping</div><div><br></div><div>&lt;b&gt;milk&lt;/b&gt; &amp; eggs</div>',
+    )
+  })
+
+  it('reads the text back with its lines, without markup', () => {
+    const text = 'Shopping\n\n<b>milk</b> & eggs'
+    expect(textFromHtml(htmlFromText(text))).toBe(text)
+    expect(
+      textFromHtml(
+        '<div><b>Todo</b></div><ul><li>one</li><li>two&nbsp;</li></ul><script>x</script>',
+      ),
+    ).toBe('Todo\n- one\n- two')
   })
 })

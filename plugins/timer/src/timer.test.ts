@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   clock,
+  describeState,
   digitsOf,
   isDone,
   parseState,
@@ -121,5 +122,21 @@ describe('panel digits', () => {
     expect(stepDigit(50_000, 2, 1)).toBe(0)
     expect(stepDigit(0, 3, -1)).toBe(9000)
     expect(stepDigit(minute, 7, 1)).toBe(minute)
+  })
+})
+
+describe('describeState', () => {
+  it('tells the assistant what the timer is doing', () => {
+    expect(describeState(null, 0)).toEqual({ timer: 'none' })
+    expect(describeState(start(25 * minute, 0), 60_500)).toEqual({
+      timer: 'running',
+      secondsLeft: 1440,
+      lengthMinutes: 25,
+    })
+    expect(describeState(pause(start(90_000, 0), 30_000), 99_999)).toEqual({
+      timer: 'paused',
+      secondsLeft: 60,
+      lengthMinutes: 1.5,
+    })
   })
 })

@@ -163,3 +163,18 @@ export function stepDigit(ms, index, step) {
   const [m1, m2, s1, s2] = digits
   return ((m1 * 10 + m2) * 60 + s1 * 10 + s2) * 1000
 }
+
+/**
+ * The timer as Kopo's assistant reads it (the "status" tool).
+ * @param {TimerState} state
+ * @param {number} now
+ * @returns {Record<string, string | number>}
+ */
+export function describeState(state, now) {
+  if (!state) return { timer: 'none' }
+  return {
+    timer: state.status,
+    secondsLeft: Math.ceil(remaining(state, now) / 1000),
+    lengthMinutes: Math.round(state.durationMs / 6000) / 10,
+  }
+}

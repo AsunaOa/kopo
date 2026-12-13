@@ -4,7 +4,16 @@
 // foot; when it is done, Kopo says so. It starts with Kopo, so a timer still
 // runs after a restart.
 
-import { clock, isDone, parseState, remaining, sameState, spoken, start } from './src/timer.js'
+import {
+  clock,
+  describeState,
+  isDone,
+  parseState,
+  remaining,
+  sameState,
+  spoken,
+  start,
+} from './src/timer.js'
 import { text } from './src/strings.js'
 
 const key = 'timer'
@@ -92,6 +101,32 @@ kopo.actions.onInvoke('quick', async () => {
   await kopo.storage.set(key, start(durationMs, now))
   await kopo.ui.say(await text('started', { time: spoken(durationMs) }))
   await check()
+})
+
+// Tools for Kopo's assistant. The core checked the input against the
+// manifest, and the user confirmed start and stop.
+kopo.tools.onCall('start', async ({ input }) => {
+  const now = Date.now()
+  const state = await load()
+  if (state) {
+    throw new Error(
+      `A timer is already ${state.status}, with ${spoken(remaining(state, now))} left.`,
+    )
+  }
+  const durationMs = Number(input['minutes']) * 60_000
+  await kopo.storage.set(key, start(durationMs, now))
+  await check()
+  return { started: true, minutes: Number(input['minutes']) }
+})
+
+kopo.tools.onCall('status', async () => describeState(await load(), Date.now()))
+
+kopo.tools.onCall('stop', async () => {
+  const state = await load()
+  if (!state) throw new Error('No timer runs.')
+  await kopo.storage.remove(key)
+  await check()
+  return { stopped: true, secondsLeft: Math.ceil(remaining(state, Date.now()) / 1000) }
 })
 
 // Four times a second, so the bubble turns over close to each second. Only
