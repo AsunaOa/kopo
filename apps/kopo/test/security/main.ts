@@ -218,7 +218,7 @@ async function run(): Promise<void> {
     check(
       'window.kopo is the only thing exposed, with the API v1 parts',
       probe.kopo ===
-        'actions,clipboard,events,locale,net,notifications,secrets,settings,storage,timers,ui',
+        'actions,clipboard,events,locale,net,notifications,secrets,settings,storage,timers,tools,ui',
       probe.kopo,
     )
     for (const name of ['fetchLocal', 'fetchExternal']) {

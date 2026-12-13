@@ -43,6 +43,9 @@ export const manifestIssueCodes = [
   'setting.defaultOption',
   'setting.secretDefault',
   'skins.reserved',
+  'tool.idFormat',
+  'tool.tooMany',
+  'tool.maxLength',
 ] as const
 
 export type ManifestIssueCode = (typeof manifestIssueCodes)[number]
@@ -102,6 +105,10 @@ const english: Record<ManifestIssueCode, string> = {
   'setting.defaultOption': 'The default "{value}" must be one of the option values.',
   'setting.secretDefault': 'A secret setting cannot have a default.',
   'skins.reserved': 'Skins from plugins are not supported yet. Leave this list empty.',
+  'tool.idFormat':
+    'Must start with a letter and use only letters, digits, "-" and "_" (40 characters at most).',
+  'tool.tooMany': 'At most {max} items.',
+  'tool.maxLength': 'Must be a whole number from 1 to {max}.',
 }
 
 // Replaces {name} placeholders with the issue's params.

@@ -17,7 +17,7 @@ const manifest: PluginManifest = {
   main: 'main.js',
   activation: [],
   permissions: ['notifications', 'clipboard.read'],
-  contributes: { actions: [], settings: [], skins: [] },
+  contributes: { actions: [], settings: [], tools: [], skins: [] },
 }
 
 describe('parsePluginState', () => {

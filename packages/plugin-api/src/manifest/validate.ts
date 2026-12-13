@@ -19,6 +19,7 @@ import type { ManifestIssue } from './issues'
 import { checkPermission } from './permissions'
 import { checkApiRange, parseVersion } from './range'
 import { readSettings } from './settings'
+import { readTools } from './tools'
 import type { ActivationEvent, Contributions, Permission, PluginManifest } from './types'
 import { apiVersion } from '../version'
 
@@ -44,7 +45,7 @@ const topFields = [
   'permissions',
   'contributes',
 ]
-const contributesFields = ['actions', 'settings', 'skins']
+const contributesFields = ['actions', 'settings', 'tools', 'skins']
 
 const idPattern = /^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/
 
@@ -101,7 +102,7 @@ function readContributes(
   issues: Issues,
   manifest: Record<string, unknown>,
 ): { contributes: Contributions; actionIds: Set<string> } {
-  const empty: Contributions = { actions: [], settings: [], skins: [] }
+  const empty: Contributions = { actions: [], settings: [], tools: [], skins: [] }
   if (!Object.prototype.hasOwnProperty.call(manifest, 'contributes')) {
     return { contributes: empty, actionIds: new Set() }
   }
@@ -121,10 +122,15 @@ function readContributes(
     readArray(issues, value, 'settings', 'contributes'),
     field('contributes', 'settings'),
   )
+  const tools = readTools(
+    issues,
+    readArray(issues, value, 'tools', 'contributes'),
+    field('contributes', 'tools'),
+  )
   if (readArray(issues, value, 'skins', 'contributes').length > 0) {
     issues.add('contributes.skins', 'skins.reserved')
   }
-  return { contributes: { actions, settings, skins: [] }, actionIds: ids }
+  return { contributes: { actions, settings, tools, skins: [] }, actionIds: ids }
 }
 
 // Validates an already parsed manifest. On success the manifest comes back

@@ -25,6 +25,7 @@ const manifest = (id: string, permissions: string[] = []): PluginManifest =>
         { key: 'count', type: 'number', label: 'Count', default: 3, min: 1, max: 10 },
         { key: 'apiKey', type: 'secret', label: 'API key' },
       ],
+      tools: [],
       skins: [],
     },
   }) as PluginManifest

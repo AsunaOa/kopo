@@ -91,9 +91,46 @@ export interface SecretSetting extends SettingBase {
 export type SettingContribution =
   BooleanSetting | StringSetting | NumberSetting | SelectSetting | SecretSetting
 
+// API 1.4. A parameter of a tool. The core checks every call against these
+// before the plugin sees it.
+export type ToolParamType = 'string' | 'number' | 'integer' | 'boolean'
+
+export interface ToolParam {
+  type: ToolParamType
+  // For the AI model: what to put here.
+  description: string
+  // False when left out.
+  required: boolean
+  // number and integer.
+  min?: number
+  max?: number
+  // string: the longest text accepted (1000 when left out, 20000 at most).
+  maxLength?: number
+  // string: the only values accepted.
+  options?: string[]
+}
+
+// API 1.4. Something Kopo's assistant may do with the plugin, such as
+// starting a timer. The plugin answers calls with kopo.tools.onCall.
+export interface ToolContribution {
+  // Unique within the plugin, 40 characters at most.
+  id: string
+  // Shown to the user, in the confirmation Kopo asks for ("Start a timer").
+  title: string
+  // For the AI model: what the tool does and when to use it.
+  description: string
+  // True (the default) when the tool changes something: the user then
+  // confirms each call in a Kopo bubble. False for tools that only read.
+  changes: boolean
+  // Parameters by name, at most 10. Empty when left out.
+  input: Record<string, ToolParam>
+}
+
 export interface Contributions {
   actions: ActionContribution[]
   settings: SettingContribution[]
+  // API 1.4.
+  tools: ToolContribution[]
   // Reserved for skin plugins. Must be empty for now.
   skins: []
 }

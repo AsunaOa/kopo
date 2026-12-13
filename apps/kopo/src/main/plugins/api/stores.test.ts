@@ -148,6 +148,7 @@ const manifest: PluginManifest = {
       },
       { key: 'apiKey', type: 'secret', label: 'API key' },
     ],
+    tools: [],
     skins: [],
   },
 }

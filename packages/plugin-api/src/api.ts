@@ -1,5 +1,5 @@
 // The `window.kopo` object a plugin gets in its sandboxed runtime and panels
-// (API v1, 1.1). Every call goes through the core, which checks the plugin's
+// (API v1, up to 1.4). Every call goes through the core, which checks the plugin's
 // permissions first. A call that needs a permission the plugin does not hold,
 // or that the user revoked, rejects with an error that says so.
 
@@ -72,6 +72,21 @@ export interface KopoActions {
     actionId: string,
     handler: (invocation: ActionInvocation) => void | Promise<void>,
   ): Unsubscribe
+}
+
+// API 1.4. A call from Kopo's assistant to one of the tools the manifest
+// declares in contributes.tools. `input` was checked against the tool's
+// parameters, and a tool that changes something was confirmed by the user.
+export interface ToolCall {
+  toolId: string
+  input: Record<string, Json>
+}
+
+export interface KopoTools {
+  // Answers calls to the tool `toolId`. Return what the assistant should
+  // know as JSON (20,000 characters at most once stringified); throw an
+  // Error to report a failure in its message.
+  onCall(toolId: string, handler: (call: ToolCall) => Json | Promise<Json>): Unsubscribe
 }
 
 // Data kept for the plugin on this computer, as JSON. Each plugin has its own.
@@ -191,4 +206,6 @@ export interface KopoApi {
   notifications: KopoNotifications
   clipboard: KopoClipboard
   net: KopoNet
+  // Since API 1.4.
+  tools: KopoTools
 }

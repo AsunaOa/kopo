@@ -42,6 +42,7 @@ function timer(): Record<string, unknown> {
         },
         { key: 'apiKey', type: 'secret', label: 'API key', description: 'Kept encrypted' },
       ],
+      tools: [],
       skins: [],
     },
   }
@@ -95,7 +96,7 @@ describe('validateManifest: valid files', () => {
       ...minimal(),
       activation: [],
       permissions: [],
-      contributes: { actions: [], settings: [], skins: [] },
+      contributes: { actions: [], settings: [], tools: [], skins: [] },
     })
   })
 
@@ -230,7 +231,7 @@ describe('validateManifest: kopoApi', () => {
     for (const kopoApi of [
       '^1',
       '^1.1',
-      '~1.3',
+      '~1.4',
       '^1.2',
       '1.x',
       '1',
@@ -244,21 +245,21 @@ describe('validateManifest: kopoApi', () => {
   it('refuses ranges outside the subset', () => {
     for (const kopoApi of ['*', 'latest', '>= 1', '1.0.0 - 2.0.0', '^1.0.0-beta']) {
       expect(errorsOf({ ...minimal(), kopoApi }), kopoApi).toEqual([
-        { path: 'kopoApi', code: 'kopoApi.syntax', params: { range: kopoApi, supported: '1.3.0' } },
+        { path: 'kopoApi', code: 'kopoApi.syntax', params: { range: kopoApi, supported: '1.4.0' } },
       ])
     }
   })
 
   it('refuses a newer major version and says which version Kopo supports', () => {
     expect(errorsOf({ ...minimal(), kopoApi: '^2' })).toEqual([
-      { path: 'kopoApi', code: 'kopoApi.newerMajor', params: { range: '^2', supported: '1.3.0' } },
+      { path: 'kopoApi', code: 'kopoApi.newerMajor', params: { range: '^2', supported: '1.4.0' } },
     ])
   })
 
   it('refuses a newer minor version or an older major', () => {
-    expect(brief({ ...minimal(), kopoApi: '^1.4' })).toEqual(['kopoApi kopoApi.unsupported'])
+    expect(brief({ ...minimal(), kopoApi: '^1.5' })).toEqual(['kopoApi kopoApi.unsupported'])
     // ~1.0 means 1.0.x only.
-    expect(brief({ ...minimal(), kopoApi: '~1.2' })).toEqual(['kopoApi kopoApi.unsupported'])
+    expect(brief({ ...minimal(), kopoApi: '~1.3' })).toEqual(['kopoApi kopoApi.unsupported'])
     expect(brief({ ...minimal(), kopoApi: '^0.9' })).toEqual(['kopoApi kopoApi.unsupported'])
   })
 

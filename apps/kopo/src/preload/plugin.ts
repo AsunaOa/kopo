@@ -9,6 +9,7 @@ import type {
   KopoEventName,
   KopoResponse,
   SettingChange,
+  ToolCall,
 } from '@kopo/plugin-api/api'
 import { contextBridge, ipcRenderer } from 'electron'
 import {
@@ -18,6 +19,7 @@ import {
   type PluginMessage,
   type PluginMethod,
   type ResponseHead,
+  type ToolRequest,
 } from '../shared/plugin-calls'
 
 // Only the error message crosses into the plugin's page, so the code goes in
@@ -79,6 +81,38 @@ ipcRenderer.on(pluginChannels.action, (_event, actionId: unknown) => {
   const handler = actionHandlers.get(actionId)
   if (handler) runAction(handler, actionId)
   else waiting.set(actionId, (waiting.get(actionId) ?? 0) + 1)
+})
+
+// Tools (API 1.4). Like actions, calls that arrive before the handler is
+// registered wait for it; the core gives up on them after a while.
+type ToolHandler = (call: ToolCall) => unknown
+const toolHandlers = new Map<string, ToolHandler>()
+const waitingCalls = new Map<string, ToolRequest[]>()
+
+function answer(callId: string, ok: boolean, value: unknown): void {
+  call('tools.result', callId, ok, value).catch((error: unknown) => report('tools.result', error))
+}
+
+function runTool(handler: ToolHandler, request: ToolRequest): void {
+  let result: unknown
+  try {
+    result = handler({ toolId: request.toolId, input: request.input as ToolCall['input'] })
+  } catch (error) {
+    answer(request.callId, false, error instanceof Error ? error.message : String(error))
+    return
+  }
+  Promise.resolve(result).then(
+    (value) => answer(request.callId, true, value),
+    (error: unknown) =>
+      answer(request.callId, false, error instanceof Error ? error.message : String(error)),
+  )
+}
+
+ipcRenderer.on(pluginChannels.tool, (_event, request: ToolRequest) => {
+  if (typeof request?.callId !== 'string' || typeof request.toolId !== 'string') return
+  const handler = toolHandlers.get(request.toolId)
+  if (handler) runTool(handler, request)
+  else waitingCalls.set(request.toolId, [...(waitingCalls.get(request.toolId) ?? []), request])
 })
 
 // Core events, setting changes, clipboard changes and response chunks.
@@ -235,6 +269,18 @@ const kopo: KopoApi = {
   },
   net: {
     fetch: (url, init) => call<ResponseHead>('net.fetch', url, init).then(response),
+  },
+  tools: {
+    onCall(toolId, handler) {
+      if (typeof handler !== 'function') throw invalid('The handler must be a function.')
+      toolHandlers.set(toolId, handler as ToolHandler)
+      const pending = waitingCalls.get(toolId) ?? []
+      waitingCalls.delete(toolId)
+      for (const request of pending) runTool(handler as ToolHandler, request)
+      return () => {
+        if (toolHandlers.get(toolId) === handler) toolHandlers.delete(toolId)
+      }
+    },
   },
 }
 

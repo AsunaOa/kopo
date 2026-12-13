@@ -3,7 +3,11 @@
 // passes core events on to them.
 
 import type { KopoEventMap } from '@kopo/plugin-api/api'
-import type { ActionContribution, PluginManifest } from '@kopo/plugin-api/manifest'
+import type {
+  ActionContribution,
+  PluginManifest,
+  ToolContribution,
+} from '@kopo/plugin-api/manifest'
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -18,6 +22,7 @@ import {
   type CallResult,
   type PluginMessage,
   type PluginMethod,
+  type ToolRequest,
 } from '../../shared/plugin-calls'
 import { optionalNumber, optionalObject } from './api/args'
 import { ApiError, invalid } from './api/errors'
@@ -38,6 +43,7 @@ import {
 import { pluginOrigin } from './plugin-url'
 import { tailWidth, type PanelFrame, type PanelPlacement } from './panel-frame'
 import { openPanelWindow, startRuntime, type PageOptions, type PluginPage } from './runtime'
+import { createToolCalls, type ToolOutcome } from './tool-calls'
 
 export interface PluginHostOptions {
   sources: PluginSource[]
@@ -74,6 +80,13 @@ export interface PluginInfo {
   manifest: PluginManifest
 }
 
+// A tool of an enabled plugin, for the assistant.
+export interface PluginTool {
+  pluginId: string
+  pluginName: string
+  tool: ToolContribution
+}
+
 export interface PluginHost {
   // Reads the plugin folders and starts the enabled "onStartup" plugins.
   start(): Promise<void>
@@ -87,6 +100,11 @@ export interface PluginHost {
   runAction(key: string): Promise<void>
   // Starts the plugin if needed and runs one of its instant actions.
   invokeAction(id: string, actionId: string): Promise<void>
+  // The tools of the enabled plugins (API 1.4).
+  tools(): PluginTool[]
+  // Starts the plugin if needed and calls one of its tools. `input` must
+  // already be checked against the tool's parameters.
+  callTool(id: string, toolId: string, input: Record<string, unknown>): Promise<ToolOutcome>
   // Opens the panel of one of the plugin's panel actions. Only one panel is
   // open at a time.
   openPanel(id: string, actionId: string, size?: { width?: number; height?: number }): Promise<void>
@@ -153,6 +171,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
   let found: FoundPlugin[] = []
   let state: PluginState = emptyPluginState
   const stateFile = createJsonFile(options.statePath)
+  const toolCalls = createToolCalls()
 
   function saveState(next: PluginState): Promise<void> {
     state = next
@@ -166,6 +185,13 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
 
   const handlers: Partial<Record<PluginMethod, CallHandler>> = {
     ...options.api?.handlers,
+    // The answer to a tool call. Only the plugin the call went to can give it.
+    'tools.result'(caller, [callId, ok, value]) {
+      if (!toolCalls.answer(caller.id, callId, ok, value)) {
+        throw invalid('There is no such tool call.')
+      }
+      return undefined
+    },
     async 'ui.openPanel'(caller, [panelId, rawOptions]) {
       if (typeof panelId !== 'string') throw invalid('The panel id must be a string.')
       const action = caller.manifest.contributes.actions.find((a) => a.id === panelId)
@@ -254,6 +280,7 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     const runtime = entry.runtime
     entry.runtime = undefined
     runtime.close()
+    toolCalls.failAll(id, 'The plugin stopped.')
     log(`${id} stopped`)
   }
 
@@ -370,6 +397,29 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
     runtime.webContents.send(pluginChannels.action, actionId)
   }
 
+  async function callTool(
+    id: string,
+    toolId: string,
+    input: Record<string, unknown>,
+  ): Promise<ToolOutcome> {
+    const entry = entries.get(id)
+    if (!entry?.access.enabled) return { ok: false, error: 'The plugin is not enabled.' }
+    if (!entry.manifest.contributes.tools.some((tool) => tool.id === toolId)) {
+      return { ok: false, error: 'The plugin has no such tool.' }
+    }
+    let runtime: PluginPage
+    try {
+      runtime = await activate(id)
+    } catch (error) {
+      log(`${id} did not start for a tool: ${String(error)}`)
+      return { ok: false, error: 'The plugin did not start.' }
+    }
+    const { callId, result } = toolCalls.start(id)
+    const request: ToolRequest = { callId, toolId, input }
+    runtime.webContents.send(pluginChannels.tool, request)
+    return result
+  }
+
   function pagesOf(entry: Entry): PluginPage[] {
     return [entry.runtime, entry.panel?.page].filter(
       (page): page is PluginPage => page !== undefined,
@@ -436,6 +486,19 @@ export function createPluginHost(options: PluginHostOptions): PluginHost {
       } else await invokeAction(id, actionId)
     },
     invokeAction,
+    callTool,
+    tools() {
+      return [...entries]
+        .filter(([, entry]) => entry.access.enabled)
+        .sort(([a, x], [b, y]) => Number(y.builtIn) - Number(x.builtIn) || a.localeCompare(b))
+        .flatMap(([pluginId, entry]) =>
+          entry.manifest.contributes.tools.map((tool) => ({
+            pluginId,
+            pluginName: entry.manifest.name,
+            tool,
+          })),
+        )
+    },
     openPanel,
     openPanelOf() {
       for (const [id, entry] of entries) {

@@ -10,6 +10,8 @@ export const pluginChannels = {
   call: 'kopo-plugin:call',
   // Core to runtime: the user picked one of the plugin's instant actions.
   action: 'kopo-plugin:action',
+  // Core to runtime: the assistant calls one of the plugin's tools (a ToolRequest).
+  tool: 'kopo-plugin:tool',
   // Core to page: a PluginMessage.
   event: 'kopo-plugin:event',
 } as const
@@ -37,6 +39,8 @@ export const pluginMethods = [
   // The body of a response net.fetch returned, whole or in chunks.
   'net.body',
   'locale.get',
+  // The answer to a tool call (callId, ok, value or error message).
+  'tools.result',
 ] as const
 
 export type PluginMethod = (typeof pluginMethods)[number]
@@ -58,6 +62,13 @@ export function errorMessage(error: CallError): string {
 }
 
 export type PluginEventName = keyof KopoEventMap
+
+// A tool call sent to a plugin's runtime.
+export interface ToolRequest {
+  callId: string
+  toolId: string
+  input: Record<string, unknown>
+}
 
 // What net.fetch answers before the body is read.
 export interface ResponseHead {

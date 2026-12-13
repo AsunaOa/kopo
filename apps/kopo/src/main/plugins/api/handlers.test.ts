@@ -17,7 +17,7 @@ const manifest: PluginManifest = {
   main: 'main.js',
   activation: [],
   permissions: [],
-  contributes: { actions: [], settings: [], skins: [] },
+  contributes: { actions: [], settings: [], tools: [], skins: [] },
 }
 
 function setUp() {
@@ -104,9 +104,12 @@ async function code(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('API v1 handlers', () => {
-  it('has a handler for every call except ui.openPanel, which the host answers', () => {
+  it('has a handler for every call except the two the host answers', () => {
     const { handlers } = createPluginApi(setUp().deps)
-    expect(pluginMethods.filter((method) => !handlers[method])).toEqual(['ui.openPanel'])
+    expect(pluginMethods.filter((method) => !handlers[method])).toEqual([
+      'ui.openPanel',
+      'tools.result',
+    ])
   })
 
   it('ui.say shows a bubble, timed from the text unless asked', async () => {
