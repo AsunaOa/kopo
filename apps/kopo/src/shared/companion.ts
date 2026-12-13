@@ -52,7 +52,11 @@ export type MenuCloseCommand = 'escape' | 'outside'
 export const menuKeys = ['toggle', 'left', 'right', 'up', 'down', 'enter'] as const
 export type MenuKey = (typeof menuKeys)[number]
 
-// A plugin action in the arc menu. `key` is "<plugin id>/<action id>".
+// The arc menu entry of the chat with Kopo (a core entry, not a plugin's).
+export const assistantMenuKey = 'core:assistant/chat'
+
+// A plugin action in the arc menu. `key` is "<plugin id>/<action id>", or
+// `assistantMenuKey`.
 export interface MenuEntry {
   key: string
   title: string
@@ -68,10 +72,16 @@ export interface SpeechBubble {
   durationMs: number
 }
 
-// What plugins keep showing on Kopo (kopo.ui.setStatus, setActivity).
+// What Kopo is doing: a plugin's activity (kopo.ui.setActivity), or
+// "thinking" while the assistant prepares a reply (core only, not in the
+// plugin API).
+export type CompanionActivity = KopoActivity | 'thinking'
+
+// What plugins keep showing on Kopo (kopo.ui.setStatus, setActivity), and
+// the assistant's thinking, which comes first.
 export interface CompanionPresence {
   status: string | null
-  activity: KopoActivity | null
+  activity: CompanionActivity | null
 }
 
 export interface ExpressionRequest {

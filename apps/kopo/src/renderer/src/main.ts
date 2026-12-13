@@ -25,6 +25,7 @@ import { createArcMenu } from './menu/controller'
 import { menuItemsFrom, type MenuItem } from './menu/items'
 import { builtInSkins } from './skins'
 import { drawBubble, showBubble, stepBubble, type Bubble } from './speech-bubble'
+import { drawThinking } from './thinking'
 import { drawWriting } from './writing'
 import { createStage } from './stage'
 
@@ -165,8 +166,20 @@ function animate(now: number): void {
       ) {
         drawWriting(ctx, feet(), kopoSize().width, animator.facing, animator.time, 3)
       }
-      // The menu takes the space above Kopo while it is open.
-      const shown = bubble ?? status
+      const thinking = animator.activity === 'thinking' && menu.phase() === 'closed'
+      if (thinking) {
+        drawThinking(
+          ctx,
+          { x: feet().x, y: feet().y - kopoSize().height },
+          kopoSize().width,
+          thinkingSide(),
+          animator.time,
+          3,
+        )
+      }
+      // The menu takes the space above Kopo while it is open. While Kopo
+      // thinks, its cloud takes the place of a status bubble.
+      const shown = bubble ?? (thinking ? undefined : status)
       if (shown && menu.phase() === 'closed') {
         drawBubble(
           ctx,
@@ -203,6 +216,11 @@ function updatePointer(x: number, y: number): void {
   aimGaze()
 }
 
+// The thought cloud goes on the side with more room in the window.
+function thinkingSide(): -1 | 1 {
+  return window.screenX + window.innerWidth / 2 > window.screen.availWidth / 2 ? -1 : 1
+}
+
 // Kopo looks at the hovered icon, otherwise at the pointer.
 // While waiting, Kopo glances up at its status bubble now and then.
 const glance = { every: 6, for: 2.2 } as const
@@ -218,7 +236,14 @@ function aimGaze(): void {
   // While writing, Kopo looks down at its notepad.
   const notepad = { x: feet().x + animator.facing * kopoSize().width, y: feet().y + 10 }
   const writing = animator.activity === 'writing' && menu.phase() === 'closed'
-  const target = menu.highlighted() ?? (writing ? notepad : glancing ? statusPoint : pointer)
+  // While thinking, Kopo looks up at its thought cloud.
+  const thinking = animator.activity === 'thinking' && menu.phase() === 'closed'
+  const cloud = {
+    x: feet().x + thinkingSide() * kopoSize().width,
+    y: feet().y - kopoSize().height - 30,
+  }
+  const target =
+    menu.highlighted() ?? (writing ? notepad : thinking ? cloud : glancing ? statusPoint : pointer)
   const from = eyes()
   animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }

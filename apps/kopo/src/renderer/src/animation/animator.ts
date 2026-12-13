@@ -3,7 +3,7 @@
 // smoothed gaze, an expression and Kopo's motion on screen.
 // Pure, so it can be tested without a canvas.
 
-import type { KopoActivity } from '@kopo/plugin-api/api'
+import type { CompanionActivity } from '../../../shared/companion'
 import type { KopoExpression, KopoMode, SkinFrame } from '@kopo/plugin-api'
 import type { Vec } from '../../../shared/geometry'
 import { approach, gazeTarget } from './gaze'
@@ -28,7 +28,7 @@ export interface AnimatorState {
   shown: { expression: KopoExpression; until: number } | undefined
   // What a plugin has Kopo doing (ui.setActivity), and when the next foot
   // tap of `waiting` comes.
-  activity: KopoActivity | null
+  activity: CompanionActivity | null
   nextTap: number
 }
 
@@ -62,7 +62,10 @@ export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): Ani
   }
 }
 
-export function setActivity(state: AnimatorState, activity: KopoActivity | null): AnimatorState {
+export function setActivity(
+  state: AnimatorState,
+  activity: CompanionActivity | null,
+): AnimatorState {
   if (activity === state.activity) return state
   return { ...state, activity, nextTap: state.time + 1 }
 }
