@@ -85,6 +85,21 @@ own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
   remove it, which is why changes always wait for your yes.
 - Turning a plugin off in the Hub takes its tools away.
 
+## Kopo's voice
+
+Kopo can say its replies out loud. The voice is off until you turn it on in
+**Kopo's voice** on the AI page, where you also pick how loud it is and can
+listen to a sample.
+
+It is not a human voice: Kopo babbles one short sound per letter, rests at
+commas and full stops, and goes up at the end of a question. Its mouth moves
+while it talks, and the words are always in the bubble. After about 300
+letters Kopo finishes its sentence and leaves you to read the rest.
+
+The stop button, a new message, a new conversation or closing the bubble
+silences it. The sound is made on this computer: there is no sound file, and
+nothing more is sent to the provider.
+
 ## Privacy
 
 - Nothing is sent while the assistant is off. The only exception is the
@@ -107,11 +122,11 @@ own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
 In Kopo's user data folder (`%APPDATA%\kopo` on Windows):
 
 - `assistant/settings.json`: on or off, provider, models, custom address,
-  and the tools always allowed.
+  the voice, and the tools always allowed.
 - `assistant/conversations.json`: the conversations (the 50 latest).
 - `secrets.json`: the API keys, encrypted.
 
 ## Coming later
 
-Kopo's voice, listening (push-to-talk), looking at the screen when you ask,
-and the clipboard as a tool.
+Listening (push-to-talk), looking at the screen when you ask, and the
+clipboard as a tool.
