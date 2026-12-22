@@ -38,6 +38,8 @@ describe('assistant settings', () => {
       models: { mistral: 'mistral-small-latest' },
       customBaseUrl: '',
       alwaysAllow: [],
+      voice: false,
+      voiceVolume: 'medium',
     })
     expect(parseAssistantSettings({ schemaVersion: 2, enabled: true })).toEqual(base)
     expect(parseAssistantSettings('junk')).toEqual(base)
@@ -60,6 +62,18 @@ describe('assistant settings', () => {
     ).toEqual(['kopo.notes/create'])
     const forgot = changeAssistant(one, { type: 'forgetAllow', value: 'kopo.timer/start' })
     expect(forgot.ok && forgot.settings.alwaysAllow).toEqual([])
+  })
+
+  it('keeps the voice off until asked, with a known volume', () => {
+    expect(base.voice).toBe(false)
+    const on = changeAssistant(base, { type: 'voice', value: true })
+    expect(on.ok && on.settings.voice).toBe(true)
+    const loud = changeAssistant(base, { type: 'voiceVolume', value: 'high' })
+    expect(loud.ok && loud.settings.voiceVolume).toBe('high')
+    expect(changeAssistant(base, { type: 'voiceVolume', value: 11 }).ok).toBe(false)
+    expect(changeAssistant(base, { type: 'voice', value: 'yes' }).ok).toBe(false)
+    const read = parseAssistantSettings({ schemaVersion: 1, voice: true, voiceVolume: 'huge' })
+    expect([read.voice, read.voiceVolume]).toEqual([true, 'medium'])
   })
 
   it('fills the address of ready-made presets', () => {

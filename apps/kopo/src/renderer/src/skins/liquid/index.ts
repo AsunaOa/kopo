@@ -94,6 +94,7 @@ export function createLiquidSkin(config: LiquidSkinConfig = liquidSkinConfig): S
         },
         gaze: frame.gaze,
         expression: frame.expression,
+        mouth: frame.mouth,
         blink:
           frame.mode === 'sleep'
             ? 1

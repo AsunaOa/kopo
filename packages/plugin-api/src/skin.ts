@@ -14,6 +14,10 @@ export interface SkinFrame {
   // can look). x grows to the right, y grows downwards.
   gaze: { x: number; y: number }
   expression: KopoExpression
+  // How far the mouth is open while Kopo talks, 0 (closed) to 1. Undefined
+  // when it does not talk: draw the mouth of the expression. A skin without
+  // a mouth may ignore it.
+  mouth?: number
   // Spring-driven squash and stretch, roughly -0.3 (tall and thin) to 0.3
   // (short and wide). 0 is the rest shape.
   squash: number

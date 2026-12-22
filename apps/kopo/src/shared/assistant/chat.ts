@@ -7,6 +7,7 @@ import type {
   AssistantChangeResult,
   AssistantSettings,
   PresetId,
+  VoiceVolume,
 } from './settings'
 
 // What became of something Kopo did with a tool.
@@ -84,6 +85,8 @@ export interface ChatState {
   model: string
   // Waiting for the user to say yes or no.
   confirm?: ChatConfirm
+  // Set while Kopo's voice is on: the chat babbles the reply as it comes.
+  voice?: VoiceVolume
 }
 
 export const chatChannels = {
@@ -103,6 +106,8 @@ export const chatChannels = {
   close: 'chat:close',
   // Chat to main: the answer to a ChatConfirm (id, ConfirmAnswer).
   answer: 'chat:answer',
+  // Chat to main: Kopo's voice started or paused (its mouth follows).
+  talking: 'chat:talking',
   // Main to chat: the whole state changed.
   state: 'chat:state',
   // Main to chat: more text for the reply being written.
@@ -120,6 +125,7 @@ export interface ChatBridge {
   answer(id: string, answer: ConfirmAnswer): void
   // Deletes the current conversation; a new one starts.
   deleteConversation(): void
+  setTalking(talking: boolean): void
   onState(handler: (state: ChatState) => void): void
   onDelta(handler: (text: string) => void): void
 }

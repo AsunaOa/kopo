@@ -30,6 +30,8 @@ export interface AnimatorState {
   // tap of `waiting` comes.
   activity: CompanionActivity | null
   nextTap: number
+  // Kopo's voice is heard.
+  talking: boolean
 }
 
 // While waiting, standing: a small tap of the foot every few seconds.
@@ -59,6 +61,7 @@ export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): Ani
     shown: undefined,
     activity: null,
     nextTap: 0,
+    talking: false,
   }
 }
 
@@ -68,6 +71,18 @@ export function setActivity(
 ): AnimatorState {
   if (activity === state.activity) return state
   return { ...state, activity, nextTap: state.time + 1 }
+}
+
+export function setTalking(state: AnimatorState, talking: boolean): AnimatorState {
+  return talking === state.talking ? state : { ...state, talking }
+}
+
+// How far the mouth is open while talking, 0 to 1: about seven times a
+// second, never twice quite the same.
+export function mouthAt(time: number): number {
+  const flap = (Math.sin(time * 44) + 1) / 2
+  const change = 0.7 + 0.3 * Math.sin(time * 13)
+  return flap * change
 }
 
 export function setPose(state: AnimatorState, mode: KopoMode, facing: -1 | 1): AnimatorState {
@@ -147,6 +162,11 @@ export function frameOf(state: AnimatorState): SkinFrame {
         : state.activity !== null && state.mode === 'idle'
           ? 'focused'
           : expressionFor(state.mode, state.modeTime),
+    // Asleep or held, Kopo keeps the mouth of its expression.
+    mouth:
+      state.talking && state.mode !== 'sleep' && state.mode !== 'drag' && state.mode !== 'fall'
+        ? mouthAt(state.time)
+        : undefined,
     squash: Math.min(0.35, Math.max(-0.3, state.squash.value)),
     motion: state.motion,
     time: state.time,

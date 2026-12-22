@@ -69,6 +69,16 @@ export interface AssistantSettings {
   // Tools the user said Kopo may always use without asking, as
   // "<plugin id>/<tool id>". Added from the chat, removed from the Hub.
   alwaysAllow: string[]
+  // Kopo babbles its replies out loud. Off until the user turns it on.
+  voice: boolean
+  voiceVolume: VoiceVolume
+}
+
+export const voiceVolumes = ['low', 'medium', 'high'] as const
+export type VoiceVolume = (typeof voiceVolumes)[number]
+
+export function isVoiceVolume(value: unknown): value is VoiceVolume {
+  return (voiceVolumes as readonly unknown[]).includes(value)
 }
 
 export const defaultAssistantSettings: Readonly<AssistantSettings> = {
@@ -77,6 +87,8 @@ export const defaultAssistantSettings: Readonly<AssistantSettings> = {
   models: {},
   customBaseUrl: '',
   alwaysAllow: [],
+  voice: false,
+  voiceVolume: 'medium',
 }
 
 export function isPresetId(value: unknown): value is PresetId {
@@ -189,6 +201,8 @@ export function parseAssistantSettings(raw: unknown): AssistantSettings {
   }
   const base = checkBaseUrl(value['customBaseUrl'])
   if (base.ok) settings.customBaseUrl = base.url
+  if (typeof value['voice'] === 'boolean') settings.voice = value['voice']
+  if (isVoiceVolume(value['voiceVolume'])) settings.voiceVolume = value['voiceVolume']
   const allowed = value['alwaysAllow']
   if (Array.isArray(allowed)) {
     settings.alwaysAllow = [...new Set(allowed.filter(isToolKey))].slice(-maxAlwaysAllow)
@@ -209,6 +223,8 @@ export type AssistantChange =
   | { type: 'baseUrl'; value: string }
   // Kopo asks again before using this tool.
   | { type: 'forgetAllow'; value: string }
+  | { type: 'voice'; value: boolean }
+  | { type: 'voiceVolume'; value: VoiceVolume }
 
 export type AssistantChangeResult =
   { ok: true; settings: AssistantSettings } | { ok: false; reason: 'invalid' | BaseUrlProblem }
@@ -223,6 +239,12 @@ export function changeAssistant(
     case 'enabled':
       if (typeof value !== 'boolean') break
       return { ok: true, settings: { ...settings, enabled: value } }
+    case 'voice':
+      if (typeof value !== 'boolean') break
+      return { ok: true, settings: { ...settings, voice: value } }
+    case 'voiceVolume':
+      if (!isVoiceVolume(value)) break
+      return { ok: true, settings: { ...settings, voiceVolume: value } }
     case 'preset':
       if (!isPresetId(value)) break
       return { ok: true, settings: { ...settings, preset: value } }

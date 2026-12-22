@@ -26,6 +26,9 @@ const bridge: ChatBridge = {
   deleteConversation() {
     ipcRenderer.send(chatChannels.deleteConversation)
   },
+  setTalking(talking) {
+    ipcRenderer.send(chatChannels.talking, talking === true)
+  },
   onState(handler) {
     ipcRenderer.on(chatChannels.state, (_event, state: ChatState) => handler(state))
   },

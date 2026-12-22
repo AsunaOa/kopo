@@ -5,7 +5,7 @@
 //
 // It can use the tools the enabled plugins declare (contributes.tools). A
 // tool that changes something runs only after the user says yes in the
-// chat bubble. Voice, hearing and sight come later (5.4c to 5.4e).
+// chat bubble. The chat page plays Kopo's voice. Hearing and sight come later (5.4d, 5.4e).
 
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
@@ -82,6 +82,8 @@ export interface AssistantOptions {
   onChatOpen(open: boolean): void
   // Kopo thinks: from a message sent to the first words of the reply.
   onThinking(thinking: boolean): void
+  // Kopo's voice is heard: its mouth moves.
+  onTalking(talking: boolean): void
   // Turned on or off (the arc menu entry comes and goes).
   onEnabledChange(enabled: boolean): void
   // Something the Hub's AI page shows changed.
@@ -151,6 +153,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
       host: hostOf(baseUrlFor(settings)),
       model: modelFor(settings),
       ...(asking ? { confirm: asking.confirm } : {}),
+      ...(settings.voice ? { voice: settings.voiceVolume } : {}),
     }
   }
 
@@ -393,6 +396,9 @@ export function createAssistant(options: AssistantOptions): Assistant {
     if (!fromChat(event) || !asking || asking.confirm.id !== id) return
     asking.answer(answer === 'yes' || answer === 'always' ? answer : 'no')
   })
+  ipcMain.on(chatChannels.talking, (event, talking: unknown) => {
+    if (fromChat(event)) options.onTalking(talking === true)
+  })
   ipcMain.on(chatChannels.deleteConversation, (event) => {
     if (!fromChat(event)) return
     replying?.abort()
@@ -434,6 +440,8 @@ export function createAssistant(options: AssistantOptions): Assistant {
         chat = undefined
         // Nobody is left to answer: the question gets a no.
         asking?.answer('no')
+        // The voice stops with its page.
+        options.onTalking(false)
         options.onChatOpen(false)
       })
       options.onChatOpen(true)
@@ -515,6 +523,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
         chatChannels.close,
         chatChannels.answer,
         chatChannels.deleteConversation,
+        chatChannels.talking,
       ]) {
         ipcMain.removeAllListeners(channel)
       }

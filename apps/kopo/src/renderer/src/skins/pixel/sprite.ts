@@ -37,6 +37,13 @@ const mouths: Record<KopoExpression, Pattern> = {
   focused: ['', '####'],
 }
 
+// While talking: closed, half open, open.
+const talkingMouths: readonly Pattern[] = [
+  ['', '####'],
+  ['.##.', '.##.'],
+  ['####', '#pp#', '.##.'],
+]
+
 const zMark: Pattern = ['####', '..#.', '.#..', '####']
 const heart: Pattern = ['.#.#.', '#####', '.###.', '..#..']
 const bang: Pattern = ['#', '#', '#', '', '#']
@@ -188,7 +195,10 @@ export function buildSprite(frame: SkinFrame, config: PixelSkinConfig): Sprite {
     set(-config.cheeks.spacing - i + gx, cheekY, colors.cheek)
   }
 
-  const mouth = mouths[expression]
+  const mouth =
+    frame.mouth === undefined
+      ? mouths[expression]
+      : (talkingMouths[Math.min(2, Math.floor(frame.mouth * 3))] ?? mouths[expression])
   const mouthWidth = Math.max(...mouth.map((row) => row.length))
   stamp(mouth, -mouthWidth / 2 + gx, Math.round(centreY) + config.mouth.y + gy, colors.mouth)
 

@@ -18,6 +18,7 @@ import {
   setPose,
   setScreenPosition,
   setActivity,
+  setTalking,
   showExpression,
   type AnimatorState,
 } from './animation/animator'
@@ -351,7 +352,7 @@ bridge.onSay(({ text, durationMs }) => {
   bubble = showBubble(text, durationMs)
 })
 bridge.onPresence((presence) => {
-  animator = setActivity(animator, presence.activity)
+  animator = setTalking(setActivity(animator, presence.activity), presence.talking)
   if (!presence.status) status = undefined
   // The same bubble with new text: it does not fade in again each second.
   else if (status) status = { ...status, text: presence.status }

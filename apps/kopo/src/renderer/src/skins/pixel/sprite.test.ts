@@ -52,6 +52,16 @@ function bodyWidth(s: Sprite): number {
   return Math.max(...text(s).map((row) => (row.match(/b/g) ?? []).length))
 }
 
+describe('talking', () => {
+  it('draws a mouth that opens', () => {
+    const cells = (mouth?: number) => text(sprite({ mouth })).join('').match(/m/g)?.length ?? 0
+    expect(cells(0)).toBe(4)
+    expect(text(sprite({ mouth: 0.5 }))).not.toEqual(text(sprite({ mouth: 0 })))
+    expect(cells(1)).toBeGreaterThan(cells(0))
+    expect(text(sprite({ mouth: undefined }))).toEqual(text(sprite()))
+  })
+})
+
 describe('buildSprite', () => {
   it('fills the configured grid', () => {
     const s = sprite()

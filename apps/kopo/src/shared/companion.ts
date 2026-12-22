@@ -82,6 +82,8 @@ export type CompanionActivity = KopoActivity | 'thinking'
 export interface CompanionPresence {
   status: string | null
   activity: CompanionActivity | null
+  // Kopo's voice is heard: its mouth moves.
+  talking: boolean
 }
 
 export interface ExpressionRequest {

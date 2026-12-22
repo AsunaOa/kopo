@@ -10,6 +10,7 @@ import type {
 } from '../../../shared/assistant/chat'
 import { maxUserMessage } from '../../../shared/assistant/chat'
 import { createTranslator, type MessageKey, type Translate } from '../../../shared/i18n'
+import { createVoice } from '../voice/voice'
 import { renderText } from './pixel-text'
 
 const bridge = window.kopoChat
@@ -19,6 +20,16 @@ let state: ChatState | undefined
 let t: Translate = createTranslator('en')
 // The reply as it grows, between two states.
 let pending = ''
+// Only used while the voice is on (state.voice). It says replies as they
+// come, never messages that were already there.
+const voice = createVoice('medium', (talking) => bridge.setTalking(talking))
+// Kopo was cut off: words still on their way are not said.
+let hushed = false
+
+function hush(): void {
+  hushed = true
+  voice.stop()
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -145,6 +156,7 @@ function deleteView(): HTMLElement {
   no.type = 'button'
   yes.addEventListener('click', () => {
     confirmingDelete = false
+    hush()
     bridge.deleteConversation()
     input.focus()
   })
@@ -237,11 +249,15 @@ function grow(): void {
 
 function submit(): void {
   if (state?.replying) {
+    hush()
     bridge.stop()
     return
   }
   const text = input.value.trim()
   if (!text || state?.setup) return
+  // A new message cuts Kopo off.
+  voice.stop()
+  hushed = false
   bridge.send(text)
   input.value = ''
   grow()
@@ -265,6 +281,7 @@ input.addEventListener('input', () => {
 })
 fresh.addEventListener('click', () => {
   confirmingDelete = false
+  hush()
   bridge.newConversation()
   input.focus()
 })
@@ -276,8 +293,12 @@ trash.addEventListener('click', () => {
 
 function show(next: ChatState): void {
   const localeChanged = !state || state.locale !== next.locale
+  // The words of a message are all there once it leaves `pending`.
+  if (pending && !next.pending) voice.end()
   state = next
   pending = next.pending
+  if (next.voice) voice.setVolume(next.voice)
+  else voice.stop()
   if (localeChanged) {
     t = createTranslator(next.locale)
     document.documentElement.lang = next.locale
@@ -289,6 +310,7 @@ function show(next: ChatState): void {
 bridge.onState(show)
 bridge.onDelta((text) => {
   pending += text
+  if (state?.voice && !hushed) voice.push(text)
   renderPending()
 })
 void bridge.getState().then((initial) => {

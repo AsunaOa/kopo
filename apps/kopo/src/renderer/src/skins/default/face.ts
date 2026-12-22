@@ -17,7 +17,8 @@ export function drawFace(
   ctx.translate(gaze.x * config.faceTurn.x, gaze.y * config.faceTurn.y)
   drawCheeks(ctx, config, expression)
   for (const side of [-1, 1] as const) drawEye(ctx, config, frame, side, blink)
-  drawMouth(ctx, config, expression, frame.time)
+  if (frame.mouth === undefined) drawMouth(ctx, config, expression, frame.time)
+  else drawTalkingMouth(ctx, config, frame.mouth)
   ctx.restore()
 }
 
@@ -117,6 +118,18 @@ function drawEye(
     ctx.arc(x + rx * 0.35, y + ry * 0.35, rx * 0.17, 0, Math.PI * 2)
     ctx.fill()
   }
+}
+
+// A round mouth that opens and closes.
+function drawTalkingMouth(ctx: Ctx, config: DefaultSkinConfig, open: number): void {
+  const { y, width } = config.mouth
+  ctx.strokeStyle = config.colors.mouth
+  ctx.fillStyle = config.colors.mouthInside
+  ctx.lineWidth = 1.6
+  ctx.beginPath()
+  ctx.ellipse(0, y + 1.5, width * 0.32, 0.6 + width * 0.38 * open, 0, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
 }
 
 function drawMouth(

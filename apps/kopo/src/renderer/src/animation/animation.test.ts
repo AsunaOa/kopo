@@ -6,6 +6,7 @@ import {
   expressionFor,
   frameOf,
   setActivity,
+  setTalking,
   setPointer,
   setPose,
   setScreenPosition,
@@ -233,6 +234,24 @@ describe('showExpression', () => {
   it('replaces the previous one', () => {
     const first = showExpression(createAnimator('idle'), 'happy', 5)
     expect(frameOf(showExpression(run(first, 1), 'focused', 1)).expression).toBe('focused')
+  })
+})
+
+describe('talking', () => {
+  it('opens and closes the mouth while the voice is heard', () => {
+    expect(frameOf(createAnimator('idle')).mouth).toBeUndefined()
+    let state = setTalking(createAnimator('idle'), true)
+    const seen: number[] = []
+    for (let i = 0; i < 60; i++) {
+      state = advanceAnimator(state, 1 / 60)
+      seen.push(frameOf(state).mouth ?? -1)
+    }
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(0)
+    expect(Math.min(...seen)).toBeLessThan(0.1)
+    expect(Math.max(...seen)).toBeGreaterThan(0.7)
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1)
+    expect(frameOf(setPose(state, 'sleep', 1)).mouth).toBeUndefined()
+    expect(frameOf(setTalking(state, false)).mouth).toBeUndefined()
   })
 })
 

@@ -1,6 +1,6 @@
 // The AI page: Kopo's assistant. On or off, the provider, its API key (saved
 // or forgotten, never shown again), the model, the address of a custom
-// server, a connection test, the chat shortcut and the conversations kept
+// server, a connection test, Kopo's voice, the chat shortcut and the conversations kept
 // on this computer. The main process checks everything it gets.
 
 import type {
@@ -10,13 +10,22 @@ import type {
   HubAssistant,
   TestResult,
 } from '../../../shared/assistant/chat'
-import { modelFor, presetIds, presets, type PresetId } from '../../../shared/assistant/settings'
+import {
+  modelFor,
+  presetIds,
+  presets,
+  voiceVolumes,
+  type PresetId,
+} from '../../../shared/assistant/settings'
 import type { MessageKey } from '../../../shared/i18n'
 import { row, section, type HubContext, type View } from './controls'
 import { h, uniqueId } from './dom'
+import { createVoice } from '../voice/voice'
 import { shortcutField } from './shortcut-field'
 
 const bridge = () => window.kopoHub
+// To hear Kopo's voice from this page.
+const preview = createVoice('medium')
 
 const presetNames: Record<Exclude<PresetId, 'custom'>, string> = {
   // Company names stay as they are in every language.
@@ -67,9 +76,10 @@ export function aiPage(ctx: HubContext): View {
     note?: { text: string; error?: boolean },
   ): HTMLElement {
     const labelId = uniqueId('label')
-    control
-      .querySelectorAll('[data-labelled]')
-      .forEach((el) => el.setAttribute('aria-labelledby', labelId))
+    // The control itself, or the fields inside it.
+    const labelled = [...control.querySelectorAll('[data-labelled]')]
+    if (control.matches('[data-labelled]')) labelled.push(control)
+    labelled.forEach((el) => el.setAttribute('aria-labelledby', labelId))
     return h(
       'div',
       { class: 'row' },
@@ -90,8 +100,7 @@ export function aiPage(ctx: HubContext): View {
     )
   }
 
-  function switchRow(current: HubAssistant): HTMLElement {
-    const on = current.settings.enabled
+  function switchControl(on: boolean, focus: string, change: () => void): HTMLElement {
     const button = h(
       'button',
       {
@@ -100,20 +109,24 @@ export function aiPage(ctx: HubContext): View {
         class: 'switch',
         'aria-checked': String(on),
         'data-labelled': '',
-        'data-focus': 'enabled',
+        'data-focus': focus,
       },
       h('span', { class: 'switch-knob' }),
     )
-    button.addEventListener('click', () => {
-      void run({ type: 'change', change: { type: 'enabled', value: !on } })
-    })
-    return line(t('hub.ai.enabled.label'), t('hub.ai.enabled.description'), button)
+    button.addEventListener('click', change)
+    return button
   }
 
-  function providerRow(current: HubAssistant): HTMLElement {
+  // A row of buttons, one of them picked. Arrow keys move between them.
+  function radioControl<T extends string>(
+    options: { value: T; label: string }[],
+    current: T,
+    focus: string,
+    change: (value: T) => void,
+  ): HTMLElement {
     const group = h('div', { class: 'choices', role: 'radiogroup', 'data-labelled': '' })
-    const buttons = presetIds.map((id) => {
-      const picked = current.settings.preset === id
+    const buttons = options.map(({ value, label }) => {
+      const picked = value === current
       const button = h(
         'button',
         {
@@ -121,13 +134,13 @@ export function aiPage(ctx: HubContext): View {
           role: 'radio',
           class: 'choice',
           'aria-checked': String(picked),
-          'data-focus': `preset:${id}`,
+          'data-focus': `${focus}:${value}`,
         },
-        id === 'custom' ? t('hub.ai.provider.custom') : presetNames[id],
+        label,
       )
       button.tabIndex = picked ? 0 : -1
       button.addEventListener('click', () => {
-        if (!picked) void run({ type: 'change', change: { type: 'preset', value: id } })
+        if (!picked) change(value)
       })
       return button
     })
@@ -137,9 +150,68 @@ export function aiPage(ctx: HubContext): View {
       if (!step) return
       event.preventDefault()
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement)
-      buttons[(at + step + buttons.length) % buttons.length]?.click()
+      const next = buttons[(at + step + buttons.length) % buttons.length]
+      next?.focus()
+      next?.click()
+    })
+    return group
+  }
+
+  function switchRow(current: HubAssistant): HTMLElement {
+    const on = current.settings.enabled
+    const button = switchControl(on, 'enabled', () => {
+      void run({ type: 'change', change: { type: 'enabled', value: !on } })
+    })
+    return line(t('hub.ai.enabled.label'), t('hub.ai.enabled.description'), button)
+  }
+
+  function providerRow(current: HubAssistant): HTMLElement {
+    const options = presetIds.map((value) => ({
+      value,
+      label: value === 'custom' ? t('hub.ai.provider.custom') : presetNames[value],
+    }))
+    const group = radioControl(options, current.settings.preset, 'preset', (value) => {
+      void run({ type: 'change', change: { type: 'preset', value } })
     })
     return line(t('hub.ai.provider.label'), t('hub.ai.provider.description'), group)
+  }
+
+  function voiceCard(current: HubAssistant): HTMLElement {
+    const { voice: on, voiceVolume } = current.settings
+    const power = switchControl(on, 'voice', () => {
+      preview.stop()
+      void run({ type: 'change', change: { type: 'voice', value: !on } })
+    })
+    const volumes = voiceVolumes.map((value) => ({
+      value,
+      label: t(`hub.ai.voice.volume.${value}`),
+    }))
+    const volume = radioControl(volumes, voiceVolume, 'volume', (value) => {
+      void run({ type: 'change', change: { type: 'voiceVolume', value } })
+    })
+    const listen = h(
+      'button',
+      { type: 'button', class: 'button', 'data-focus': 'listen' },
+      t('hub.ai.voice.listen'),
+    )
+    listen.addEventListener('click', () => {
+      preview.stop()
+      preview.push(t('hub.ai.voice.sample'))
+      preview.end()
+    })
+    preview.setVolume(voiceVolume)
+    return h(
+      'section',
+      { class: 'card' },
+      h('h2', {}, t('hub.ai.voice.title')),
+      h(
+        'div',
+        { class: 'stack' },
+        line(t('hub.ai.voice.label'), t('hub.ai.voice.description'), power),
+        line(t('hub.ai.voice.volume.label'), undefined, volume),
+        line(t('hub.ai.voice.try'), t('hub.ai.voice.sample'), listen),
+      ),
+    )
   }
 
   function keyRow(current: HubAssistant): HTMLElement {
@@ -374,6 +446,7 @@ export function aiPage(ctx: HubContext): View {
     body.replaceChildren(
       h('section', { class: 'card' }, h('div', { class: 'stack' }, switchRow(current))),
       provider,
+      voiceCard(current),
       shortcut.el,
       allowedCard(current),
       conversationsCard(current),

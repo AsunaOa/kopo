@@ -29,10 +29,15 @@ import { createTray, type KopoTray } from './tray'
 let companion: Companion | undefined
 let driver: KopoDriver | undefined
 // Kopo stays put while a plugin keeps it busy or a panel is open next to it.
-let pluginPresence: CompanionPresence = { status: null, activity: null }
+let pluginPresence: Pick<CompanionPresence, 'status' | 'activity'> = {
+  status: null,
+  activity: null,
+}
 let panelOpen = false
 let chatOpen = false
 let thinking = false
+// Kopo's voice is heard.
+let talking = false
 let pluginEntries: MenuEntry[] = []
 let input: InputService | undefined
 let arcMenu: ArcMenuHost | undefined
@@ -62,7 +67,7 @@ function showCompanionMenu(t: Translate): void {
 // or it thinks. The assistant's thinking shows over a plugin's activity.
 function showPresence(): void {
   const activity = thinking ? 'thinking' : pluginPresence.activity
-  companion?.showPresence({ status: pluginPresence.status, activity })
+  companion?.showPresence({ status: pluginPresence.status, activity, talking })
   driver?.setBusy(activity !== null || panelOpen || chatOpen)
 }
 
@@ -207,6 +212,10 @@ if (!app.requestSingleInstanceLock()) {
       },
       onThinking(value) {
         thinking = value
+        showPresence()
+      },
+      onTalking(value) {
+        talking = value
         showPresence()
       },
       onEnabledChange() {

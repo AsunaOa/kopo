@@ -47,6 +47,8 @@ export interface EyesInput {
   gaze: Vec
   expression: KopoExpression
   blink: number
+  // Open mouth while talking; this skin has none the rest of the time.
+  mouth?: number
 }
 
 export function drawLiquidEyes(ctx: Ctx, config: LiquidSkinConfig, input: EyesInput): void {
@@ -105,5 +107,19 @@ export function drawLiquidEyes(ctx: Ctx, config: LiquidSkinConfig, input: EyesIn
     ctx.ellipse(x, y, erx, ry * open, 0, 0, Math.PI * 2)
     ctx.fill()
     ctx.restore()
+  }
+
+  if (input.mouth !== undefined) {
+    ctx.beginPath()
+    ctx.ellipse(
+      centre.x + gaze.x * eyes.look.x,
+      centre.y + gaze.y * eyes.look.y + ry * 1.9,
+      rx * 0.8,
+      0.8 + rx * input.mouth,
+      0,
+      0,
+      Math.PI * 2,
+    )
+    ctx.fill()
   }
 }

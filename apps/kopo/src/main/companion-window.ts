@@ -85,7 +85,7 @@ export function createCompanion(options: CompanionOptions): Companion {
   let bounds = win.getBounds()
   let menuEntries: MenuEntry[] = []
   let settings: CompanionSettings | undefined
-  let presence: CompanionPresence = { status: null, activity: null }
+  let presence: CompanionPresence = { status: null, activity: null, talking: false }
 
   win.setAlwaysOnTop(true, 'screen-saver')
   setInteractive(false)
