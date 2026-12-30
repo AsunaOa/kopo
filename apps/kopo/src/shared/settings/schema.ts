@@ -31,6 +31,8 @@ export interface AppSettings {
   hubShortcut: string
   // Opens the chat with Kopo, while the assistant is on.
   chatShortcut: string
+  // Talks to Kopo: held, or pressed to start and again to send.
+  listenShortcut: string
   menuCloseMode: CloseModeSetting
   // Key and mouse presses through the optional global hook. Off means no hook at all.
   keyboardActivity: boolean
@@ -53,6 +55,7 @@ export const defaultSettings: Readonly<AppSettings> = {
   menuShortcut: 'Alt+Space',
   hubShortcut: 'Alt+Shift+K',
   chatShortcut: 'Alt+Shift+Space',
+  listenShortcut: 'Alt+Shift+L',
   menuCloseMode: 'auto',
   keyboardActivity: true,
   skin: 'kopo.pixel',

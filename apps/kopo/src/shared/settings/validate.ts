@@ -33,6 +33,7 @@ const checks: { [K in SettingKey]: Check<K> } = {
   menuShortcut: shortcut,
   hubShortcut: shortcut,
   chatShortcut: shortcut,
+  listenShortcut: shortcut,
   menuCloseMode: oneOf(closeModes),
   keyboardActivity: boolean,
   skin: oneOf(skinIds),
@@ -65,7 +66,12 @@ export function changeSetting(settings: AppSettings, key: unknown, value: unknow
   const checked = checkSetting(key, value)
   if (checked === undefined) return { ok: false, reason: 'invalid' }
   const next = { ...settings, [key]: checked }
-  const shortcuts = [next.menuShortcut, next.hubShortcut, next.chatShortcut].filter(Boolean)
+  const shortcuts = [
+    next.menuShortcut,
+    next.hubShortcut,
+    next.chatShortcut,
+    next.listenShortcut,
+  ].filter(Boolean)
   if (new Set(shortcuts).size !== shortcuts.length) return { ok: false, reason: 'sameShortcut' }
   return { ok: true, settings: next }
 }

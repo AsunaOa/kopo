@@ -6,6 +6,7 @@ import {
   expressionFor,
   frameOf,
   setActivity,
+  setLean,
   setTalking,
   setPointer,
   setPose,
@@ -252,6 +253,25 @@ describe('talking', () => {
     expect(Math.max(...seen)).toBeLessThanOrEqual(1)
     expect(frameOf(setPose(state, 'sleep', 1)).mouth).toBeUndefined()
     expect(frameOf(setTalking(state, false)).mouth).toBeUndefined()
+  })
+})
+
+describe('leaning in to listen', () => {
+  it('leans over smoothly, and back', () => {
+    const start = setLean(setActivity(createAnimator('idle'), 'listening'), -1)
+    expect(frameOf(start)).toMatchObject({ lean: 0, expression: 'neutral' })
+    const soon = frameOf(run(start, 0.1)).lean ?? 0
+    expect(soon).toBeLessThan(-0.1)
+    expect(soon).toBeGreaterThan(-0.9)
+    const over = run(start, 1.5)
+    expect(frameOf(over).lean).toBeCloseTo(-1, 2)
+    expect(frameOf(run(setLean(over, 0), 1.5)).lean).toBeCloseTo(0, 2)
+  })
+
+  it('stands straight when it is carried or asleep', () => {
+    const over = run(setLean(createAnimator('idle'), 1), 1.5)
+    expect(frameOf(run(setPose(over, 'drag', 1), 1.5)).lean).toBeCloseTo(0, 2)
+    expect(frameOf(run(setPose(over, 'sleep', 1), 1.5)).lean).toBeCloseTo(0, 2)
   })
 })
 

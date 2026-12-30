@@ -3,11 +3,13 @@ import { join } from 'node:path'
 import {
   companionChannels,
   companionSize,
+  holdSteps,
   skinSizeLimits,
   type CompanionPose,
   type CompanionPresence,
   type CompanionSettings,
   type ExpressionRequest,
+  type HoldStep,
   type MenuEntry,
   type MenuCloseCommand,
   type MenuKey,
@@ -46,6 +48,7 @@ export interface CompanionOptions {
   onDragStart(): void
   onDragEnd(): void
   onPet(): void
+  onHold(step: HoldStep): void
   onSkinSize(size: Size): void
   onMenuOpen(open: boolean, keys: boolean): void
   onWake(): void
@@ -128,6 +131,12 @@ export function createCompanion(options: CompanionOptions): Companion {
     if (!fromCompanion(event) || !interactive || dragging) return
     options.onPet()
   })
+  ipcMain.on(companionChannels.hold, (event, step: unknown) => {
+    if (!fromCompanion(event) || !holdSteps.includes(step as HoldStep)) return
+    // Only a pointer on Kopo starts it; letting go counts from anywhere.
+    if (step === 'start' && (!interactive || dragging)) return
+    options.onHold(step as HoldStep)
+  })
   ipcMain.on(companionChannels.setMenuOpen, (event, open: unknown, keys: unknown) => {
     if (!fromCompanion(event) || typeof open !== 'boolean' || typeof keys !== 'boolean') return
     options.onMenuOpen(open, open && keys)
@@ -168,6 +177,7 @@ export function createCompanion(options: CompanionOptions): Companion {
       companionChannels.dragStart,
       companionChannels.dragEnd,
       companionChannels.pet,
+      companionChannels.hold,
       companionChannels.setSkinSize,
       companionChannels.setMenuOpen,
       companionChannels.wake,

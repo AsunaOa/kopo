@@ -11,6 +11,7 @@ import type {
 import { maxUserMessage } from '../../../shared/assistant/chat'
 import { createTranslator, type MessageKey, type Translate } from '../../../shared/i18n'
 import { createVoice } from '../voice/voice'
+import { createListening, type ListenProblem } from './listening'
 import { renderText } from './pixel-text'
 
 const bridge = window.kopoChat
@@ -30,6 +31,31 @@ function hush(): void {
   hushed = true
   voice.stop()
 }
+
+// Why Kopo sent nothing after listening, shown until the next message.
+let problem: ListenProblem | undefined
+const listening = createListening({
+  onStart() {
+    problem = undefined
+    // Talking cuts Kopo off.
+    if (state?.replying) bridge.stop()
+    hush()
+  },
+  onOpen: (open) => bridge.setListening(open),
+  onRecording(wav) {
+    hushed = false
+    bridge.sendRecording(wav)
+  },
+  onProblem(next) {
+    problem = next
+    render()
+  },
+  onChange() {
+    updateComposer()
+    if (listening.active()) mic.focus()
+    else input.focus()
+  },
+})
 
 function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -55,9 +81,13 @@ const form = el('form', 'composer')
 const input = el('textarea', 'input')
 input.rows = 1
 input.maxLength = maxUserMessage
+const drop = el('button', 'icon-button drop')
+drop.type = 'button'
+const mic = el('button', 'icon-button mic')
+mic.type = 'button'
 const send = el('button', 'icon-button send')
 send.type = 'submit'
-form.append(input, send)
+form.append(input, drop, listening.meter, mic, send)
 document.body.append(el('header', 'header'), log, form)
 document.querySelector('header')?.append(title, trash, fresh)
 
@@ -75,10 +105,11 @@ function message(kind: 'kopo' | 'user' | 'error', text: string, extra?: HTMLElem
   return box
 }
 
-function thinkingDots(): HTMLElement {
-  const box = el('div', 'message kopo thinking')
+// Kopo is thinking, or the user's words are on their way to becoming text.
+function dots(kind: 'kopo' | 'user'): HTMLElement {
+  const box = el('div', `message ${kind} thinking`)
   box.append(el('span', 'dot'), el('span', 'dot'), el('span', 'dot'))
-  box.append(el('span', 'sr-only', t('chat.thinking')))
+  box.append(el('span', 'sr-only', t(kind === 'kopo' ? 'chat.thinking' : 'chat.hearing')))
   return box
 }
 
@@ -92,11 +123,13 @@ function settingsButton(): HTMLElement {
 function errorView(error: AssistantError, current: ChatState): HTMLElement {
   const text = t(`chat.error.${error.kind}` as MessageKey, {
     host: current.host,
-    model: current.model,
+    model: error.model ?? current.model,
   })
   const extra = el('div', 'error-extra')
   if (error.detail) extra.append(el('p', 'detail', error.detail))
-  if (['noKey', 'invalidKey', 'model', 'quota'].includes(error.kind)) extra.append(settingsButton())
+  if (['noKey', 'invalidKey', 'model', 'quota', 'listenModel'].includes(error.kind)) {
+    extra.append(settingsButton())
+  }
   return message('error', text, extra)
 }
 
@@ -192,14 +225,16 @@ function render(): void {
   if (current.confirm) {
     views.push(confirmView(current.confirm))
   } else if (current.replying) {
-    pendingView = pending ? message('kopo', pending) : thinkingDots()
+    pendingView = pending ? message('kopo', pending) : dots('kopo')
     views.push(pendingView)
   }
+  if (current.hearing) views.push(dots('user'))
+  if (problem) views.push(message('error', t(`chat.listen.${problem}` as MessageKey)))
   if (current.error) views.push(errorView(current.error, current))
   if (current.messages.length === 0) confirmingDelete = false
   if (confirmingDelete) views.push(deleteView())
   log.replaceChildren(...views)
-  if (stick || current.replying) log.scrollTop = log.scrollHeight
+  if (stick || current.replying || current.hearing || problem) log.scrollTop = log.scrollHeight
   updateComposer()
 }
 
@@ -218,15 +253,31 @@ function renderPending(): void {
   })
 }
 
+// Kopo writes, or works out what it heard: the send button stops it.
+function busy(): boolean {
+  return state?.replying === true || state?.hearing === true
+}
+
+// Not while Kopo waits for a yes or a no: talking is not an answer.
+function canTalk(): boolean {
+  return (
+    state?.listen === true && !state.setup && !state.confirm && !state.hearing && !confirmingDelete
+  )
+}
+
 function updateComposer(): void {
-  const replying = state?.replying ?? false
+  const active = listening.active()
   const blocked = state?.setup !== undefined
+  form.classList.toggle('listening', active)
   input.disabled = blocked
-  send.classList.toggle('stop', replying)
-  const label = replying ? t('chat.stop') : t('chat.send')
+  send.classList.toggle('stop', busy() && !active)
+  const label = busy() && !active ? t('chat.stop') : t('chat.send')
   send.setAttribute('aria-label', label)
   send.title = label
-  send.disabled = !replying && (blocked || input.value.trim() === '')
+  send.disabled = !active && !busy() && (blocked || input.value.trim() === '')
+  mic.hidden = !state?.listen
+  mic.disabled = !active && !canTalk()
+  mic.setAttribute('aria-pressed', String(active))
   trash.disabled = (state?.messages.length ?? 0) === 0
 }
 
@@ -237,6 +288,11 @@ function applyTexts(): void {
   fresh.title = t('chat.new')
   trash.setAttribute('aria-label', t('chat.delete'))
   trash.title = t('chat.delete')
+  mic.setAttribute('aria-label', t('chat.listen'))
+  mic.title = t('chat.listen.hint')
+  drop.setAttribute('aria-label', t('chat.listen.cancel'))
+  drop.title = t('chat.listen.cancel')
+  listening.meter.setAttribute('aria-label', t('chat.listening'))
   input.placeholder = t('chat.placeholder')
   input.setAttribute('aria-label', t('chat.placeholder'))
   log.setAttribute('aria-label', t('chat.log'))
@@ -248,7 +304,11 @@ function grow(): void {
 }
 
 function submit(): void {
-  if (state?.replying) {
+  if (listening.active()) {
+    listening.press()
+    return
+  }
+  if (busy()) {
     hush()
     bridge.stop()
     return
@@ -258,6 +318,7 @@ function submit(): void {
   // A new message cuts Kopo off.
   voice.stop()
   hushed = false
+  problem = undefined
   bridge.send(text)
   input.value = ''
   grow()
@@ -272,21 +333,40 @@ input.addEventListener('keydown', (event) => {
   // Enter sends, Shift+Enter makes a new line.
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault()
-    if (!state?.replying) submit()
+    if (!busy()) submit()
   }
 })
 input.addEventListener('input', () => {
   grow()
   updateComposer()
 })
+// Hold the button while talking, or press it once to start and again to send.
+mic.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || mic.disabled) return
+  mic.setPointerCapture(event.pointerId)
+  listening.press()
+})
+mic.addEventListener('pointerup', () => listening.release())
+mic.addEventListener('pointercancel', () => listening.release())
+// From the keyboard: press to start, press again to send.
+mic.addEventListener('click', (event) => {
+  if (event.detail !== 0) return
+  listening.press()
+  listening.release()
+})
+drop.addEventListener('click', () => listening.cancel())
 fresh.addEventListener('click', () => {
   confirmingDelete = false
+  problem = undefined
+  listening.cancel()
   hush()
   bridge.newConversation()
   input.focus()
 })
 trash.addEventListener('click', () => {
   confirmingDelete = true
+  problem = undefined
+  listening.cancel()
   render()
   log.scrollTop = log.scrollHeight
 })
@@ -297,6 +377,8 @@ function show(next: ChatState): void {
   if (pending && !next.pending) voice.end()
   state = next
   pending = next.pending
+  // Turned off in the Hub meanwhile.
+  if (!next.listen) listening.cancel()
   if (next.voice) voice.setVolume(next.voice)
   else voice.stop()
   if (localeChanged) {
@@ -313,11 +395,35 @@ bridge.onDelta((text) => {
   if (state?.voice && !hushed) voice.push(text)
   renderPending()
 })
-void bridge.getState().then((initial) => {
+const ready = bridge.getState().then((initial) => {
   if (!state) show(initial)
   input.focus()
 })
-window.addEventListener('focus', () => input.focus())
+// The shortcut's keys are down. The chat took the focus, so it sees them go
+// up; when they were let go before that, the next press sends.
+let keysDown = false
+bridge.onTalk((command) => {
+  void ready.then(() => {
+    if (command.type === 'cancel') {
+      listening.cancel()
+    } else if (command.type === 'release') {
+      listening.release(command.at)
+    } else if (listening.active() || canTalk()) {
+      keysDown = command.from === 'key'
+      listening.press(command.at)
+    } else if (state?.setup || state?.confirm) {
+      log.scrollTop = log.scrollHeight
+    }
+  })
+})
+window.addEventListener('keyup', () => {
+  if (!keysDown) return
+  keysDown = false
+  listening.release()
+})
+window.addEventListener('focus', () => {
+  if (!listening.active()) input.focus()
+})
 // The core also closes the chat on Escape; this catches it inside the page too.
 window.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') bridge.close()

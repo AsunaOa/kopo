@@ -41,6 +41,7 @@ export interface ShortcutStatuses {
   menu: ShortcutStatus
   hub: ShortcutStatus
   chat: ShortcutStatus
+  listen: ShortcutStatus
 }
 
 export interface HubState {

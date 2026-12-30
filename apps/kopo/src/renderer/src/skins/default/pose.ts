@@ -46,6 +46,8 @@ export function bodyPose(frame: SkinFrame, config: DefaultSkinConfig, blink: num
     // A happy little wiggle.
     lean = Math.sin(time * 14) * 0.07
   }
+  // Leaning in to listen.
+  lean += (frame.lean ?? 0) * 0.2
   if (!grounded) {
     // Little paddling feet in the air.
     const paddle = Math.sin(time * 9)

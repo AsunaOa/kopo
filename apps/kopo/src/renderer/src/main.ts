@@ -3,6 +3,7 @@
 // can stop letting clicks through, and tells it when a drag starts and ends.
 // The main process moves the window; this side only draws.
 import type { KopoMode, Skin } from '@kopo/plugin-api'
+import { holdMs, holdSlack } from '../../shared/assistant/listen'
 import type { Mode } from '../../shared/behaviour'
 import { isDrag } from '../../shared/drag'
 import type { Rect, Size, Vec } from '../../shared/geometry'
@@ -18,10 +19,12 @@ import {
   setPose,
   setScreenPosition,
   setActivity,
+  setLean,
   setTalking,
   showExpression,
   type AnimatorState,
 } from './animation/animator'
+import { drawListening } from './listening'
 import { createArcMenu } from './menu/controller'
 import { menuItemsFrom, type MenuItem } from './menu/items'
 import { builtInSkins } from './skins'
@@ -51,6 +54,11 @@ let interactive = false
 // Screen position where the left button went down on Kopo, until it is released.
 let pressedAt: Vec | undefined
 let dragging = false
+// The user lets Kopo listen: holding it without moving talks to it.
+let listens = false
+// Runs out when Kopo has been held still long enough.
+let holdTimer: ReturnType<typeof setTimeout> | undefined
+let holding = false
 // Icon of the arc menu the left button went down on.
 let pressedIcon: number | undefined
 // Last pointer position in window coordinates, undefined when unknown.
@@ -142,6 +150,7 @@ function animate(now: number): void {
   placeMenu()
   menu.update(dt)
   aimGaze()
+  animator = setLean(animator, animator.activity === 'listening' ? roomSide() : 0)
   animator = advanceAnimator(animator, dt)
   bubble = stepBubble(bubble, dt)
   if (status) status = { ...status, shownFor: status.shownFor + dt }
@@ -177,7 +186,13 @@ function animate(now: number): void {
         // Kopo thinks.
         if (animator.activity === 'thinking') {
           const { width } = kopoSize()
-          drawThinking(ctx, head, width, thinkingSide(), animator.time, 3, box)
+          drawThinking(ctx, head, width, roomSide(), animator.time, 3, box)
+        }
+        if (animator.activity === 'listening') {
+          const { width, height } = kopoSize()
+          const side = roomSide()
+          const ear = { x: feet().x + side * width * 0.5, y: feet().y - height * 0.62 }
+          drawListening(ctx, ear, side, animator.time, 3)
         }
       }
       menu.draw(ctx)
@@ -205,8 +220,9 @@ function updatePointer(x: number, y: number): void {
   aimGaze()
 }
 
-// The thought cloud goes on the side with more room in the window.
-function thinkingSide(): -1 | 1 {
+// The side with more room on the screen: the thought cloud goes there, and
+// Kopo leans that way to listen.
+function roomSide(): -1 | 1 {
   return window.screenX + window.innerWidth / 2 > window.screen.availWidth / 2 ? -1 : 1
 }
 
@@ -228,11 +244,16 @@ function aimGaze(): void {
   // While thinking, Kopo looks up at its thought cloud.
   const thinking = animator.activity === 'thinking' && menu.phase() === 'closed'
   const cloud = {
-    x: feet().x + thinkingSide() * kopoSize().width,
+    x: feet().x + roomSide() * kopoSize().width,
     y: feet().y - kopoSize().height - 30,
   }
+  // While listening, towards where the sound comes in.
+  const sound = { x: feet().x + roomSide() * kopoSize().width, y: eyes().y }
   const target =
-    menu.highlighted() ?? (writing ? notepad : thinking ? cloud : glancing ? statusPoint : pointer)
+    animator.activity === 'listening'
+      ? sound
+      : (menu.highlighted() ??
+        (writing ? notepad : thinking ? cloud : glancing ? statusPoint : pointer))
   const from = eyes()
   animator = setPointer(animator, target && { x: target.x - from.x, y: target.y - from.y })
 }
@@ -245,9 +266,18 @@ function runItem(item: MenuItem | undefined): void {
   bridge.runAction(item.id)
 }
 
+// Kopo has been held still: it listens until it is let go.
+function startHold(): void {
+  if (!listens || !pressedAt || dragging) return
+  holding = true
+  menu.close('activated')
+  bridge.hold('start')
+}
+
 function release(event: PointerEvent): void {
   if (!pressedAt) return
   pressedAt = undefined
+  clearTimeout(holdTimer)
   const { canvas } = stage
   if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
   if (pressedIcon !== undefined) {
@@ -259,6 +289,9 @@ function release(event: PointerEvent): void {
     ) {
       runItem(menu.activate(icon))
     }
+  } else if (holding) {
+    holding = false
+    bridge.hold('end')
   } else if (dragging) {
     dragging = false
     bridge.dragEnd()
@@ -282,11 +315,18 @@ stage.canvas.addEventListener('pointerdown', (event) => {
   pressedAt = { x: event.screenX, y: event.screenY }
   // Keeps pointer events coming even if the pointer outruns the window.
   stage.canvas.setPointerCapture(event.pointerId)
+  clearTimeout(holdTimer)
+  if (listens) holdTimer = setTimeout(startHold, holdMs)
 })
 
 window.addEventListener('pointermove', (event) => {
-  const moved = pressedAt && isDrag(pressedAt, { x: event.screenX, y: event.screenY })
+  // A hand is never quite still while its owner talks.
+  const slack = holding ? holdSlack : undefined
+  const moved = pressedAt && isDrag(pressedAt, { x: event.screenX, y: event.screenY }, slack)
   if (moved && pressedIcon === undefined && !dragging) {
+    clearTimeout(holdTimer)
+    if (holding) bridge.hold('cancel')
+    holding = false
     dragging = true
     menu.close('drag')
     bridge.dragStart()
@@ -354,6 +394,7 @@ bridge.onSettings((settings) => {
   menu.setCloseMode(settings.closeMode)
   const id = settings.skin in builtInSkins ? settings.skin : defaultSettings.skin
   if (id !== skin.id) skin = builtInSkins[id]()
+  listens = settings.listens === true
   if (Number.isFinite(settings.scale) && settings.scale > 0) scale = settings.scale
   bridge.setSkinSize(kopoSize())
 })

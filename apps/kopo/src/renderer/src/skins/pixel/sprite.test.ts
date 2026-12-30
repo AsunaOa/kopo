@@ -1,5 +1,6 @@
 import type { KopoMode, SkinFrame } from '@kopo/plugin-api'
 import { describe, expect, it } from 'vitest'
+import { leanShift } from './index'
 import { pixelSkinConfig } from './config'
 import { buildSprite, type Sprite } from './sprite'
 
@@ -184,5 +185,14 @@ describe('buildSprite', () => {
         }
       }
     }
+  })
+})
+
+describe('leaning', () => {
+  it('moves the head by whole pixels and leaves the feet', () => {
+    expect([0, 1, 2].map((up) => Math.abs(leanShift(-1, up)))).toEqual([0, 0, 0])
+    expect(leanShift(1, 18)).toBeGreaterThanOrEqual(3)
+    expect(leanShift(-1, 18)).toBe(-leanShift(1, 18))
+    expect(leanShift(0, 18)).toBe(0)
   })
 })

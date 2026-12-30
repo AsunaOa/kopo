@@ -5,10 +5,11 @@
 //
 // It can use the tools the enabled plugins declare (contributes.tools). A
 // tool that changes something runs only after the user says yes in the
-// chat bubble. The chat page plays Kopo's voice. Hearing and sight come
-// later (5.4d, 5.4e).
+// chat bubble. The chat page plays Kopo's voice, and records the user while
+// they hold Kopo, the chat's button or the shortcut; the provider turns that
+// into text, which is then a message like any other. Sight comes later.
 
-import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { ipcMain, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
 import {
   chatChannels,
@@ -22,12 +23,14 @@ import {
   type HubAssistant,
 } from '../../shared/assistant/chat'
 import { checkApiKey } from '../../shared/assistant/key'
+import { isRecording, type TalkCommand } from '../../shared/assistant/listen'
 import {
   allowAlways,
   allowedOrigin,
   assistantFile,
   baseUrlFor,
   changeAssistant,
+  listenModelFor,
   modelFor,
   parseAssistantSettings,
   presetIds,
@@ -49,6 +52,7 @@ import { createConversationStore } from './conversations'
 import { effortFor } from './effort'
 import { createGuardedFetch } from './guarded-fetch'
 import { turnsFor } from './history'
+import { guardMicrophone } from './microphone'
 import { systemPrompt } from './persona'
 import {
   providers,
@@ -70,6 +74,7 @@ import {
   toolSpecs,
   type AssistantTool,
 } from './tools'
+import { transcribe } from './transcribe'
 
 // Secrets are kept by "<id>/<key>"; this id cannot be a plugin's.
 const secretId = 'core:assistant'
@@ -88,8 +93,11 @@ export interface AssistantOptions {
   onThinking(thinking: boolean): void
   // Kopo's voice is heard: its mouth moves.
   onTalking(talking: boolean): void
-  // Turned on or off (the arc menu entry comes and goes).
-  onEnabledChange(enabled: boolean): void
+  // The microphone is open: Kopo leans in.
+  onListening(listening: boolean): void
+  // Turned on or off, or listening was (the arc menu entry and the shortcuts
+  // come and go).
+  onAvailable(): void
   // Something the Hub's AI page shows changed.
   onChanged(): void
   openHub(): void
@@ -104,6 +112,12 @@ export interface Assistant {
   // Opens the chat, or closes it when it is open.
   toggleChat(): void
   closeChat(): void
+  // Whether Kopo can be talked to: the user allowed it and the provider
+  // takes sound.
+  listens(): boolean
+  // The user pressed or let go of Kopo or of the shortcut's keys. Opens the
+  // chat when needed: its page has the microphone.
+  talk(type: TalkCommand['type'], from: TalkCommand['from']): void
   hubView(): Promise<HubAssistant>
   runHubCommand(command: unknown): Promise<AssistantCommandResult>
   stop(): void
@@ -132,7 +146,16 @@ export function createAssistant(options: AssistantOptions): Assistant {
   )
 
   let chat: ChatWindow | undefined
+  // The chat page is there to hear these; until then they wait.
+  let chatReady = false
+  let waitingTalk: TalkCommand[] = []
+  // The chat only opened for the user to talk, and nothing was said yet.
+  let openedToTalk = false
   let replying: AbortController | undefined
+  // Settles when the reply being written is over.
+  let replyDone: Promise<void> = Promise.resolve()
+  // What the user said is on its way to becoming text.
+  let hearing: AbortController | undefined
   // Models that refused the effort setting, until Kopo restarts.
   const noEffort = new Set<string>()
   const modelKey = () => `${settings.preset}/${modelFor(settings)}`
@@ -143,6 +166,14 @@ export function createAssistant(options: AssistantOptions): Assistant {
 
   const fromChat = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
     chat !== undefined && !chat.window.isDestroyed() && event.sender === chat.window.webContents
+
+  const listens = (): boolean =>
+    settings.enabled && settings.listens && presets[settings.preset].listen !== undefined
+
+  guardMicrophone(
+    session.defaultSession,
+    (contents) => listens() && contents === chat?.window.webContents,
+  )
 
   async function hasKey(preset = settings.preset): Promise<boolean> {
     return options.secrets.has(secretId, keyName(preset))
@@ -161,6 +192,8 @@ export function createAssistant(options: AssistantOptions): Assistant {
       model: modelFor(settings),
       ...(asking ? { confirm: asking.confirm } : {}),
       ...(settings.voice ? { voice: settings.voiceVolume } : {}),
+      ...(listens() ? { listen: true } : {}),
+      ...(hearing ? { hearing: true } : {}),
     }
   }
 
@@ -389,26 +422,128 @@ export function createAssistant(options: AssistantOptions): Assistant {
     await conversations.append({ role: 'user', text, at: Date.now() })
     error = undefined
     await pushState()
-    await reply()
+    replyDone = reply()
+    await replyDone
+  }
+
+  // What the user said becomes text, then a message like a typed one. The
+  // recording is only ever in memory.
+  async function hear(audio: unknown): Promise<void> {
+    const { listen } = presets[settings.preset]
+    if (hearing || !listen || !listens() || !isRecording(audio)) return
+    const controller = new AbortController()
+    hearing = controller
+    openedToTalk = false
+    let text = ''
+    try {
+      // Talking cut Kopo off: let it stop first.
+      await replyDone
+      error = undefined
+      options.onThinking(true)
+      await pushState()
+      const config = await providerConfig()
+      if ('kind' in config) {
+        error = config
+        return
+      }
+      const model = listenModelFor(settings)
+      const result = await transcribe({
+        fetch: guardedFetch,
+        kind: listen.kind,
+        config: { ...config, model, effort: effortFor(settings.preset, model) },
+        audio,
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      if (!result.ok) {
+        if (!result.stopped) error = result.error
+      } else if (result.text) {
+        text = result.text
+      } else {
+        error = { kind: 'heardNothing' }
+      }
+    } catch (failure) {
+      console.error('Kopo could not listen:', failure)
+      error = { kind: 'unknown' }
+    } finally {
+      hearing = undefined
+      if (text) {
+        await send(text)
+      } else {
+        options.onThinking(false)
+        await pushState()
+      }
+    }
+  }
+
+  function stopAll(): void {
+    hearing?.abort()
+    replying?.abort()
   }
 
   function closeChat(): void {
     chat?.close()
   }
 
+  function openChat(takesFocus: boolean): void {
+    chatReady = false
+    waitingTalk = []
+    openedToTalk = false
+    chat = openChatWindow(options.place(chatSize), takesFocus, () => {
+      chat = undefined
+      // Nobody is left to answer: the question gets a no.
+      asking?.answer('no')
+      // Words not turned into text yet are dropped.
+      hearing?.abort()
+      // The voice and the microphone stop with their page.
+      options.onTalking(false)
+      options.onListening(false)
+      options.onChatOpen(false)
+    })
+    options.onChatOpen(true)
+  }
+
+  function talk(type: TalkCommand['type'], from: TalkCommand['from']): void {
+    if (!chat) {
+      if (type !== 'press' || !listens()) return
+      // Holding Kopo, the button is still down: the focus comes after.
+      openChat(from === 'key')
+      openedToTalk = true
+    } else if (from === 'key') {
+      chat.focus()
+    }
+    if (type === 'cancel' && openedToTalk) {
+      closeChat()
+      return
+    }
+    if (type === 'release') {
+      openedToTalk = false
+      chat?.focus()
+    }
+    const command: TalkCommand = { type, from, at: Date.now() }
+    if (chatReady) chat?.window.webContents.send(chatChannels.talk, command)
+    else waitingTalk.push(command)
+  }
+
   ipcMain.handle(chatChannels.getState, async (event) => {
     if (!fromChat(event)) throw new Error('Not the chat')
-    return chatState()
+    const state = await chatState()
+    if (!chatReady) {
+      chatReady = true
+      for (const command of waitingTalk) chat?.window.webContents.send(chatChannels.talk, command)
+      waitingTalk = []
+    }
+    return state
   })
   ipcMain.on(chatChannels.send, (event, text: unknown) => {
     if (fromChat(event)) void send(text)
   })
   ipcMain.on(chatChannels.stop, (event) => {
-    if (fromChat(event)) replying?.abort()
+    if (fromChat(event)) stopAll()
   })
   ipcMain.on(chatChannels.newConversation, (event) => {
     if (!fromChat(event)) return
-    replying?.abort()
+    stopAll()
     error = undefined
     void conversations.startNew().then(pushState)
   })
@@ -425,9 +560,15 @@ export function createAssistant(options: AssistantOptions): Assistant {
   ipcMain.on(chatChannels.talking, (event, talking: unknown) => {
     if (fromChat(event)) options.onTalking(talking === true)
   })
+  ipcMain.on(chatChannels.listening, (event, listening: unknown) => {
+    if (fromChat(event)) options.onListening(listening === true && listens())
+  })
+  ipcMain.on(chatChannels.recording, (event, audio: unknown) => {
+    if (fromChat(event)) void hear(audio)
+  })
   ipcMain.on(chatChannels.deleteConversation, (event) => {
     if (!fromChat(event)) return
-    replying?.abort()
+    stopAll()
     error = undefined
     void conversations
       .deleteCurrent()
@@ -438,14 +579,14 @@ export function createAssistant(options: AssistantOptions): Assistant {
   async function save(next: AssistantSettings): Promise<void> {
     await settingsFile.write(assistantFile(next))
     const wasEnabled = settings.enabled
+    const listened = listens()
     settings = next
-    if (wasEnabled !== next.enabled) {
-      if (!next.enabled) {
-        replying?.abort()
-        closeChat()
-      }
-      options.onEnabledChange(next.enabled)
+    if (wasEnabled && !next.enabled) {
+      stopAll()
+      closeChat()
     }
+    if (!listens()) hearing?.abort()
+    if (wasEnabled !== next.enabled || listened !== listens()) options.onAvailable()
     await pushState()
     options.onChanged()
   }
@@ -453,26 +594,17 @@ export function createAssistant(options: AssistantOptions): Assistant {
   return {
     async start() {
       settings = parseAssistantSettings(await settingsFile.read())
-      if (settings.enabled) options.onEnabledChange(true)
+      if (settings.enabled) options.onAvailable()
     },
     enabled: () => settings.enabled,
     toggleChat() {
       if (!settings.enabled) return
-      if (chat) {
-        closeChat()
-        return
-      }
-      chat = openChatWindow(options.place(chatSize), () => {
-        chat = undefined
-        // Nobody is left to answer: the question gets a no.
-        asking?.answer('no')
-        // The voice stops with its page.
-        options.onTalking(false)
-        options.onChatOpen(false)
-      })
-      options.onChatOpen(true)
+      if (chat) closeChat()
+      else openChat(true)
     },
     closeChat,
+    listens,
+    talk,
     async hubView() {
       const keys = {} as Record<PresetId, boolean>
       for (const preset of presetIds) keys[preset] = await hasKey(preset)
@@ -526,7 +658,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
             }
           }
           case 'clearConversations':
-            replying?.abort()
+            stopAll()
             await conversations.clear()
             await pushState()
             options.onChanged()
@@ -539,7 +671,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
       return { ok: false, reason: 'invalid' }
     },
     stop() {
-      replying?.abort()
+      stopAll()
       closeChat()
       for (const channel of [
         chatChannels.send,
@@ -550,6 +682,8 @@ export function createAssistant(options: AssistantOptions): Assistant {
         chatChannels.answer,
         chatChannels.deleteConversation,
         chatChannels.talking,
+        chatChannels.listening,
+        chatChannels.recording,
       ]) {
         ipcMain.removeAllListeners(channel)
       }

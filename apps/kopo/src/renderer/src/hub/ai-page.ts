@@ -1,7 +1,8 @@
 // The AI page: Kopo's assistant. On or off, the provider, its API key (saved
 // or forgotten, never shown again), the model, the address of a custom
-// server, a connection test, Kopo's voice, the chat shortcut and the conversations kept
-// on this computer. The main process checks everything it gets.
+// server, a connection test, Kopo's voice, listening, the shortcuts and the
+// conversations kept on this computer. The main process checks everything it
+// gets.
 
 import type {
   AssistantCommand,
@@ -11,6 +12,7 @@ import type {
   TestResult,
 } from '../../../shared/assistant/chat'
 import {
+  listenModelFor,
   modelFor,
   presetIds,
   presets,
@@ -100,7 +102,7 @@ export function aiPage(ctx: HubContext): View {
     )
   }
 
-  function switchControl(on: boolean, focus: string, change: () => void): HTMLElement {
+  function switchControl(on: boolean, focus: string, change: () => void): HTMLButtonElement {
     const button = h(
       'button',
       {
@@ -211,6 +213,56 @@ export function aiPage(ctx: HubContext): View {
         line(t('hub.ai.voice.volume.label'), undefined, volume),
         line(t('hub.ai.voice.try'), t('hub.ai.voice.sample'), listen),
       ),
+    )
+  }
+
+  // The shortcut's row stays the same element: it may be recording keys.
+  function listenCard(current: HubAssistant): HTMLElement {
+    const { preset, listens: on, listenModels } = current.settings
+    const card = (...rows: (HTMLElement | undefined)[]) =>
+      h(
+        'section',
+        { class: 'card' },
+        h('h2', {}, t('hub.ai.listen.title')),
+        h('div', { class: 'stack' }, ...rows),
+      )
+    if (!presets[preset].listen) {
+      const power = switchControl(false, 'listens', () => undefined)
+      power.disabled = true
+      return card(line(t('hub.ai.listen.label'), t('hub.ai.listen.unavailable'), power))
+    }
+    const power = switchControl(on, 'listens', () => {
+      void run({ type: 'change', change: { type: 'listens', value: !on } })
+    })
+    const fallback = listenModelFor({ ...current.settings, listenModels: {} })
+    const model = h('input', {
+      type: 'text',
+      class: 'field',
+      autocomplete: 'off',
+      spellcheck: 'false',
+      maxlength: '128',
+      placeholder: fallback,
+      'data-labelled': '',
+      'data-focus': 'listenModel',
+    })
+    model.value = listenModels[preset] ?? ''
+    const report = h('p', { class: 'error', role: 'alert', hidden: '' })
+    model.addEventListener('change', () => {
+      if (model.value.trim() === (listenModels[preset] ?? '')) return
+      const change = { type: 'listenModel', value: model.value } as const
+      void run({ type: 'change', change }).then((result) => {
+        if (result.ok) return
+        report.replaceChildren(t('hub.ai.model.invalid'))
+        report.hidden = false
+      })
+    })
+    const description = t('hub.ai.listen.model.description', { model: fallback })
+    const modelRow = line(t('hub.ai.listen.model.label'), description, model)
+    modelRow.querySelector('.row-text')?.append(report)
+    return card(
+      line(t('hub.ai.listen.label'), t('hub.ai.listen.description'), power),
+      modelRow,
+      talkShortcut.el,
     )
   }
 
@@ -447,6 +499,7 @@ export function aiPage(ctx: HubContext): View {
       h('section', { class: 'card' }, h('div', { class: 'stack' }, switchRow(current))),
       provider,
       voiceCard(current),
+      listenCard(current),
       shortcut.el,
       allowedCard(current),
       conversationsCard(current),
@@ -466,6 +519,12 @@ export function aiPage(ctx: HubContext): View {
       control: (labelId, report) => shortcutField(ctx, 'chatShortcut', labelId, report),
     }),
   ])
+
+  const talkShortcut = row({
+    label: t('hub.ai.listen.shortcut.label'),
+    description: t('hub.ai.listen.shortcut.description'),
+    control: (labelId, report) => shortcutField(ctx, 'listenShortcut', labelId, report),
+  })
 
   const heading = h('h1', { tabindex: '-1' }, t('hub.ai.title'))
   const el = h(
@@ -487,5 +546,11 @@ export function aiPage(ctx: HubContext): View {
     bridge().onAssistantChanged(() => reloadPage?.())
   }
   void load()
-  return { el, update: (state) => shortcut.update(state) }
+  return {
+    el,
+    update(state) {
+      shortcut.update(state)
+      talkShortcut.update(state)
+    },
+  }
 }

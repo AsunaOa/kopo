@@ -32,6 +32,10 @@ export interface AnimatorState {
   nextTap: number
   // Kopo's voice is heard.
   talking: boolean
+  // Leaning in to listen: where to (-1 left, 0 upright, 1 right) and how far
+  // it is by now.
+  leanTo: number
+  lean: number
 }
 
 // While waiting, standing: a small tap of the foot every few seconds.
@@ -43,6 +47,7 @@ const gazeRate = 9
 // The window moves in steps (30 to 60 times per second), not every frame, so
 // the raw velocity is jumpy. This evens it out.
 const motionRate = 18
+const leanRate = 7
 // Faster than this is a jump to another place (a display change), not motion.
 const fastestMotion = 4000
 
@@ -62,6 +67,8 @@ export function createAnimator(mode: KopoMode = 'idle', facing: -1 | 1 = 1): Ani
     activity: null,
     nextTap: 0,
     talking: false,
+    leanTo: 0,
+    lean: 0,
   }
 }
 
@@ -75,6 +82,10 @@ export function setActivity(
 
 export function setTalking(state: AnimatorState, talking: boolean): AnimatorState {
   return talking === state.talking ? state : { ...state, talking }
+}
+
+export function setLean(state: AnimatorState, leanTo: number): AnimatorState {
+  return leanTo === state.leanTo ? state : { ...state, leanTo }
 }
 
 // How far the mouth is open while talking, 0 to 1: about seven times a
@@ -132,6 +143,7 @@ export function advanceAnimator(state: AnimatorState, dt: number): AnimatorState
     time,
     modeTime: state.modeTime + step,
     gaze: approach(state.gaze, gazeTarget(state.mode, state.facing, state.pointer), step, gazeRate),
+    lean: approach({ x: state.lean, y: 0 }, { x: leanTarget(state), y: 0 }, step, leanRate).x,
     squash: stepSpring(
       { ...state.squash, velocity: state.squash.velocity + kick },
       squashTarget(state.mode),
@@ -141,6 +153,11 @@ export function advanceAnimator(state: AnimatorState, dt: number): AnimatorState
     lastScreen: state.screen,
     motion: approach(state.motion, rawMotion(state, step), step, motionRate),
   }
+}
+
+// Asleep, held or falling, Kopo does not lean.
+function leanTarget({ mode, leanTo }: AnimatorState): number {
+  return mode === 'sleep' || mode === 'drag' || mode === 'fall' ? 0 : leanTo
 }
 
 function rawMotion(state: AnimatorState, dt: number): Vec {
@@ -159,7 +176,8 @@ export function frameOf(state: AnimatorState): SkinFrame {
     expression:
       state.shown && state.time < state.shown.until && state.mode !== 'sleep'
         ? state.shown.expression
-        : state.activity !== null && state.mode === 'idle'
+        : // Listening, Kopo is all eyes and ears: it keeps them open.
+          state.activity !== null && state.activity !== 'listening' && state.mode === 'idle'
           ? 'focused'
           : expressionFor(state.mode, state.modeTime),
     // Asleep or held, Kopo keeps the mouth of its expression.
@@ -167,6 +185,7 @@ export function frameOf(state: AnimatorState): SkinFrame {
       state.talking && state.mode !== 'sleep' && state.mode !== 'drag' && state.mode !== 'fall'
         ? mouthAt(state.time)
         : undefined,
+    lean: state.lean,
     squash: Math.min(0.35, Math.max(-0.3, state.squash.value)),
     motion: state.motion,
     time: state.time,

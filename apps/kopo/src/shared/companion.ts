@@ -28,6 +28,7 @@ export const companionChannels = {
   dragStart: 'companion:drag-start',
   dragEnd: 'companion:drag-end',
   pet: 'companion:pet',
+  hold: 'companion:hold',
   setSkinSize: 'companion:set-skin-size',
   poseChanged: 'companion:pose-changed',
   pointerMoved: 'companion:pointer-moved',
@@ -72,13 +73,18 @@ export interface SpeechBubble {
   durationMs: number
 }
 
-// What Kopo is doing: a plugin's activity (kopo.ui.setActivity), or
-// "thinking" while the assistant prepares a reply (core only, not in the
-// plugin API).
-export type CompanionActivity = KopoActivity | 'thinking'
+// What Kopo is doing: a plugin's activity (kopo.ui.setActivity), "thinking"
+// while the assistant prepares a reply, or "listening" while the microphone
+// is open (both core only, not in the plugin API).
+export type CompanionActivity = KopoActivity | 'thinking' | 'listening'
+
+// The user holds Kopo to talk to it: it started, they let go, or they carry
+// Kopo away instead.
+export const holdSteps = ['start', 'end', 'cancel'] as const
+export type HoldStep = (typeof holdSteps)[number]
 
 // What plugins keep showing on Kopo (kopo.ui.setStatus, setActivity), and
-// the assistant's thinking, which comes first.
+// the assistant listening or thinking, which come first.
 export interface CompanionPresence {
   status: string | null
   activity: CompanionActivity | null
@@ -98,6 +104,8 @@ export interface CompanionSettings {
   // Multiplies the skin's size.
   scale: number
   closeMode: CloseModeSetting
+  // Holding Kopo talks to it.
+  listens: boolean
 }
 
 // What the preload exposes to the companion renderer as `window.kopoCompanion`.
@@ -110,6 +118,8 @@ export interface CompanionBridge {
   dragEnd(): void
   // A click on Kopo that did not turn into a drag.
   pet(): void
+  // Kopo is held without moving, to talk to it.
+  hold(step: HoldStep): void
   // Size of the skin being drawn, so walking and collisions match what is on screen.
   setSkinSize(size: Size): void
   onPoseChanged(handler: (pose: CompanionPose) => void): void

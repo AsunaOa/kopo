@@ -41,6 +41,7 @@ export function createLiquidSkin(config: LiquidSkinConfig = liquidSkinConfig): S
       lean = facing * 0.12
     }
     if (mode === 'petted') lean = Math.sin(time * 14) * 0.14
+    lean += (frame.lean ?? 0) * 0.32
     const scale = {
       x: (1 + squash) * (1 - breath * 0.5) * (1 - hop * 0.5),
       y: (1 - squash) * (1 + breath) * (1 + hop),

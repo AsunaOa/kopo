@@ -2,6 +2,7 @@
 // and the Hub's AI page.
 
 import type { Locale } from '../i18n'
+import type { TalkCommand } from './listen'
 import type {
   AssistantChange,
   AssistantChangeResult,
@@ -93,6 +94,10 @@ export interface ChatState {
   confirm?: ChatConfirm
   // Set while Kopo's voice is on: the chat babbles the reply as it comes.
   voice?: VoiceVolume
+  // Kopo can listen: the chat shows its microphone button.
+  listen?: true
+  // What the user said is being turned into text.
+  hearing?: true
 }
 
 export const chatChannels = {
@@ -114,6 +119,12 @@ export const chatChannels = {
   answer: 'chat:answer',
   // Chat to main: Kopo's voice started or paused (its mouth follows).
   talking: 'chat:talking',
+  // Chat to main: the microphone opened or closed (Kopo leans in).
+  listening: 'chat:listening',
+  // Chat to main: what the user said, as a WAV.
+  recording: 'chat:recording',
+  // Main to chat: a TalkCommand, from Kopo itself or the shortcut.
+  talk: 'chat:talk',
   // Main to chat: the whole state changed.
   state: 'chat:state',
   // Main to chat: more text for the reply being written.
@@ -132,6 +143,10 @@ export interface ChatBridge {
   // Deletes the current conversation; a new one starts.
   deleteConversation(): void
   setTalking(talking: boolean): void
+  setListening(listening: boolean): void
+  // A WAV made by `encodeWav`. The words become the user's next message.
+  sendRecording(wav: Uint8Array): void
+  onTalk(handler: (command: TalkCommand) => void): void
   onState(handler: (state: ChatState) => void): void
   onDelta(handler: (text: string) => void): void
 }

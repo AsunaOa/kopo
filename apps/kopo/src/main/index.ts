@@ -6,6 +6,7 @@ import {
   type CompanionSettings,
   type MenuEntry,
 } from '../shared/companion'
+import { keyPress, type KeyPress } from '../shared/assistant/listen'
 import type { HubChangeResult, HubState } from '../shared/hub'
 import { createTranslator, type Translate } from '../shared/i18n'
 import { appLocale, kopoScales, type AppLocale, type AppSettings } from '../shared/settings'
@@ -36,6 +37,8 @@ let pluginPresence: Pick<CompanionPresence, 'status' | 'activity'> = {
 let panelOpen = false
 let chatOpen = false
 let thinking = false
+// The microphone is open.
+let listening = false
 // Kopo's voice is heard.
 let talking = false
 let pluginEntries: MenuEntry[] = []
@@ -64,9 +67,9 @@ function showCompanionMenu(t: Translate): void {
 }
 
 // Kopo stays put while a plugin keeps it busy, a panel or the chat is open,
-// or it thinks. The assistant's thinking shows over a plugin's activity.
+// or it listens or thinks. Those two show over a plugin's activity.
 function showPresence(): void {
-  const activity = thinking ? 'thinking' : pluginPresence.activity
+  const activity = listening ? 'listening' : thinking ? 'thinking' : pluginPresence.activity
   companion?.showPresence({ status: pluginPresence.status, activity, talking })
   driver?.setBusy(activity !== null || panelOpen || chatOpen)
 }
@@ -85,6 +88,7 @@ function companionSettings(settings: AppSettings, locale: AppLocale): CompanionS
     skin: settings.skin,
     scale: kopoScales[settings.size],
     closeMode: settings.menuCloseMode,
+    listens: assistant?.listens() ?? false,
   }
 }
 
@@ -118,6 +122,11 @@ if (!app.requestSingleInstanceLock()) {
       onDragStart: () => bus.emit('kopo.dragStarted', { at: Date.now() }),
       onDragEnd: () => bus.emit('kopo.dragEnded', { at: Date.now() }),
       onPet: () => bus.emit('kopo.petted', { at: Date.now() }),
+      onHold(step) {
+        if (step === 'start') driver?.setSleeping(false)
+        const type = ({ start: 'press', end: 'release', cancel: 'cancel' } as const)[step]
+        assistant?.talk(type, 'kopo')
+      },
       onSkinSize: (size) => driver?.setSize(size),
       onMenuOpen: (open, keys) => arcMenu?.setOpen(open, keys),
       onWake: () => driver?.setSleeping(false),
@@ -141,7 +150,12 @@ if (!app.requestSingleInstanceLock()) {
     const hubState = (): HubState => ({
       settings,
       locale: locale.ui,
-      shortcuts: shortcuts?.status() ?? { menu: 'off', hub: 'off', chat: 'off' },
+      shortcuts: shortcuts?.status() ?? {
+        menu: 'off',
+        hub: 'off',
+        chat: 'off',
+        listen: 'off',
+      },
       launchAtStartupAvailable: launchAtStartupAvailable(),
       activityHookAvailable: input?.activityHookAvailable() ?? false,
       version: app.getVersion(),
@@ -162,17 +176,26 @@ if (!app.requestSingleInstanceLock()) {
       plugins: () => hubPlugins,
       assistant: () => assistant,
     })
+    let listenKey: KeyPress | undefined
     shortcuts = createShortcuts({
       menu: () => arcMenu?.toggle(),
       hub: () => hub?.open(),
       chat: () => assistant?.toggleChat(),
+      listen() {
+        const press = keyPress(listenKey, Date.now())
+        listenKey = press.last
+        if (!press.pressed) return
+        driver?.setSleeping(false)
+        assistant?.talk('press', 'key')
+      },
     })
-    // The chat shortcut is only taken while the assistant is on.
+    // The assistant's shortcuts are only taken while it can use them.
     const applyShortcuts = (): void =>
       shortcuts?.apply({
         menu: settings.menuShortcut,
         hub: settings.hubShortcut,
         chat: assistant?.enabled() ? settings.chatShortcut : '',
+        listen: assistant?.listens() ? settings.listenShortcut : '',
       })
     applyShortcuts()
     shortcuts.onStatus(() => hub?.refresh())
@@ -218,9 +241,14 @@ if (!app.requestSingleInstanceLock()) {
         talking = value
         showPresence()
       },
-      onEnabledChange() {
+      onListening(value) {
+        listening = value
+        showPresence()
+      },
+      onAvailable() {
         showMenu(t)
         applyShortcuts()
+        companion?.showSettings(companionSettings(settings, locale))
       },
       onChanged: () => hub?.assistantChanged(),
       openHub: () => hub?.open('ai'),
@@ -254,7 +282,8 @@ if (!app.requestSingleInstanceLock()) {
       if (
         next.menuShortcut !== previous.menuShortcut ||
         next.hubShortcut !== previous.hubShortcut ||
-        next.chatShortcut !== previous.chatShortcut
+        next.chatShortcut !== previous.chatShortcut ||
+        next.listenShortcut !== previous.listenShortcut
       ) {
         applyShortcuts()
       }

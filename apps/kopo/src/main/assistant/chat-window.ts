@@ -1,7 +1,9 @@
 // The conversation with Kopo: a small window beside it, framed as a pixel
 // bubble whose tail points at Kopo, like plugin panels (panel-frame.ts). It
 // takes the focus, since the user came to type, and stays open until Escape,
-// the frame's cross, or the menu entry again.
+// the frame's cross, or the menu entry again. Opened by holding Kopo, it
+// waits for the button to be let go before it takes the focus, so the
+// release is not lost.
 
 import { app, BrowserWindow } from 'electron'
 import { join } from 'node:path'
@@ -12,10 +14,16 @@ export const chatSize: Size = { width: 380, height: 460 }
 
 export interface ChatWindow {
   readonly window: BrowserWindow
+  // Takes the focus, now or as soon as the window shows.
+  focus(): void
   close(): void
 }
 
-export function openChatWindow(placement: PanelPlacement, onClosed: () => void): ChatWindow {
+export function openChatWindow(
+  placement: PanelPlacement,
+  takesFocus: boolean,
+  onClosed: () => void,
+): ChatWindow {
   const { bounds, frame } = placement
   const win = new BrowserWindow({
     ...bounds,
@@ -50,8 +58,13 @@ export function openChatWindow(placement: PanelPlacement, onClosed: () => void):
   // The frame goes in before the window shows, so it never shows unframed.
   let framed = false
   let painted = false
+  let focused = takesFocus
   const showWhenReady = (): void => {
     if (!framed || !painted || win.isDestroyed()) return
+    if (!focused) {
+      win.showInactive()
+      return
+    }
     win.show()
     win.focus()
   }
@@ -69,6 +82,10 @@ export function openChatWindow(placement: PanelPlacement, onClosed: () => void):
     showWhenReady()
   })
 
+  const focus = (): void => {
+    focused = true
+    if (!win.isDestroyed() && win.isVisible()) win.focus()
+  }
   const close = (): void => {
     if (!win.isDestroyed()) win.destroy()
   }
@@ -96,5 +113,5 @@ export function openChatWindow(placement: PanelPlacement, onClosed: () => void):
   if (!app.isPackaged && devUrl) void win.loadURL(`${devUrl}/chat.html`)
   else void win.loadFile(join(__dirname, '../renderer/chat.html'))
 
-  return { window: win, close }
+  return { window: win, focus, close }
 }

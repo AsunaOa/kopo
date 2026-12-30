@@ -18,6 +18,9 @@ export interface SkinFrame {
   // when it does not talk: draw the mouth of the expression. A skin without
   // a mouth may ignore it.
   mouth?: number
+  // Kopo leans in to listen: -1 (all the way to the left) to 1 (to the
+  // right), its feet staying where they are. 0 or undefined is upright.
+  lean?: number
   // Spring-driven squash and stretch, roughly -0.3 (tall and thin) to 0.3
   // (short and wide). 0 is the rest shape.
   squash: number

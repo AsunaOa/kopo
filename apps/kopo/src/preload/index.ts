@@ -31,6 +31,9 @@ const bridge: CompanionBridge = {
   pet() {
     ipcRenderer.send(companionChannels.pet)
   },
+  hold(step) {
+    ipcRenderer.send(companionChannels.hold, step)
+  },
   setSkinSize(size) {
     ipcRenderer.send(companionChannels.setSkinSize, size.width, size.height)
   },
