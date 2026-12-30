@@ -167,30 +167,18 @@ function animate(now: number): void {
       ) {
         drawWriting(ctx, feet(), kopoSize().width, animator.facing, animator.time, 3)
       }
-      const thinking = animator.activity === 'thinking' && menu.phase() === 'closed'
-      if (thinking) {
-        drawThinking(
-          ctx,
-          { x: feet().x, y: feet().y - kopoSize().height },
-          kopoSize().width,
-          thinkingSide(),
-          animator.time,
-          3,
-        )
-      }
-      // The menu takes the space above Kopo while it is open. While Kopo
-      // thinks, its cloud takes the place of a status bubble.
-      const shown = bubble ?? (thinking ? undefined : status)
-      if (shown && menu.phase() === 'closed') {
-        drawBubble(
-          ctx,
-          shown,
-          { x: feet().x, y: feet().y - kopoSize().height },
-          {
-            width: window.innerWidth,
-            height: window.innerHeight,
-          },
-        )
+      // The menu takes the space above Kopo while it is open.
+      if (menu.phase() === 'closed') {
+        const head = { x: feet().x, y: feet().y - kopoSize().height }
+        const canvas = { width: window.innerWidth, height: window.innerHeight }
+        const shown = bubble ?? status
+        const box = shown && drawBubble(ctx, shown, head, canvas)
+        // The cloud goes beside the bubble: a timer stays in sight while
+        // Kopo thinks.
+        if (animator.activity === 'thinking') {
+          const { width } = kopoSize()
+          drawThinking(ctx, head, width, thinkingSide(), animator.time, 3, box)
+        }
       }
       menu.draw(ctx)
     })

@@ -115,13 +115,14 @@ export function layoutBubble(text: Size, head: Vec, canvas: Size, cell: number):
   return { shape: bubbleShape(columns, rows, tail), x, y, cell }
 }
 
-// `head` is the top centre of Kopo; the tail points at it.
+// `head` is the top centre of Kopo; the tail points at it. Returns where the
+// box starts and ends, in CSS pixels, or undefined when there is no text.
 export function drawBubble(
   ctx: CanvasRenderingContext2D,
   bubble: Bubble,
   head: Vec,
   canvas: Size,
-): void {
+): { left: number; right: number } | undefined {
   ctx.save()
   ctx.font = bubbleStyle.font
   // One bubble pixel and one font pixel are whole numbers of screen pixels.
@@ -137,7 +138,7 @@ export function drawBubble(
   const lines = wrapText(bubble.text, bubbleStyle.maxTextWidth, measure)
   if (lines.length === 0) {
     ctx.restore()
-    return
+    return undefined
   }
   const textWidth = Math.max(...lines.map(measure))
   const textHeight = lines.length * lineHeight
@@ -187,4 +188,5 @@ export function drawBubble(
     })
   }
   ctx.restore()
+  return { left: layout.x, right: layout.x + layout.shape.columns * layout.cell }
 }

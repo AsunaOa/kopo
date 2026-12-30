@@ -32,9 +32,33 @@ const cloud = [
   '....#######....',
 ]
 
+// Left edge of the cloud, or undefined when a bubble leaves no room for it.
+// `head` is Kopo's centre, `bubble` the box shown above it, if any. All in the
+// same unit. Pure.
+export function cloudLeft(
+  head: number,
+  kopoWidth: number,
+  side: -1 | 1,
+  width: number,
+  canvasWidth: number,
+  bubble?: { left: number; right: number; gap: number },
+): number | undefined {
+  let left = head + side * (kopoWidth * 0.42 + width * 0.35) - width / 2
+  if (bubble) {
+    left =
+      side === 1
+        ? Math.max(left, bubble.right + bubble.gap)
+        : Math.min(left, bubble.left - bubble.gap - width)
+    return left < 0 || left + width > canvasWidth ? undefined : left
+  }
+  // Inside the canvas, even for a Kopo near the window's edge.
+  return Math.min(Math.max(0, left), canvasWidth - width)
+}
+
 // `head` is the top centre of Kopo; `side` the side the cloud goes on
 // (away from where Kopo faces, so it does not hide what Kopo looks at);
-// `cell` the size of a pixel in CSS pixels.
+// `cell` the size of a pixel in CSS pixels; `bubble` the box
+// drawn above Kopo, which the cloud stays beside.
 export function drawThinking(
   ctx: CanvasRenderingContext2D,
   head: Vec,
@@ -42,6 +66,7 @@ export function drawThinking(
   side: -1 | 1,
   time: number,
   cell: number,
+  bubble?: { left: number; right: number },
 ): void {
   const ratio = ctx.getTransform().a || 1
   const size = Math.max(1, Math.round(cell * ratio))
@@ -49,11 +74,17 @@ export function drawThinking(
   const rows = cloud.length
   const width = columns * size
   const height = rows * size
-  const centre = (head.x + side * (kopoWidth * 0.42)) * ratio
-  let left = Math.round(centre - width / 2 + side * width * 0.35)
+  const place = cloudLeft(
+    head.x * ratio,
+    kopoWidth * ratio,
+    side,
+    width,
+    ctx.canvas.width,
+    bubble && { left: bubble.left * ratio, right: bubble.right * ratio, gap: size },
+  )
+  if (place === undefined) return
+  const left = Math.round(place)
   const top = Math.round(head.y * ratio - height - 3 * size)
-  // Inside the canvas, even for a Kopo near the window's edge.
-  left = Math.min(Math.max(0, left), ctx.canvas.width - width)
   const box = (x: number, y: number, w: number, h: number, color: string) => {
     ctx.fillStyle = color
     ctx.fillRect(left + x * size, top + y * size, w * size, h * size)
