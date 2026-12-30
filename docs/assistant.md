@@ -95,6 +95,41 @@ own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
   remove it, which is why changes always wait for your yes.
 - Turning a plugin off in the Hub takes its tools away.
 
+## Talk out loud
+
+Kopo can listen to you instead of having you type. It is off until you turn
+on **Kopo listens** on the AI page. Then, any of these:
+
+- Hold the mouse button on Kopo without moving, talk, and let go.
+- Hold the microphone button in the bubble, talk, and let go. Or press it
+  once to start and again to send.
+- Press the talk shortcut (`Alt+Shift+L` by default, set on the AI page):
+  hold it while you talk, or press it once to start and again to send.
+
+Start talking when Kopo leans in: that is when the microphone is open. The
+bubble shows how loud it hears you, and the cross drops the recording. After
+a minute Kopo stops listening by itself and sends what it heard.
+
+Your words then show up as a message, like one you typed, and Kopo answers.
+Talking while Kopo writes cuts it off. When it asks **Can I do this?**, press
+Yes or No: your voice does not count as an answer.
+
+The provider turns your voice into text:
+
+| Provider  | Default listening model         |
+| --------- | ------------------------------- |
+| Anthropic | none: it does not take sound    |
+| OpenAI    | `gpt-transcribe`                |
+| Mistral   | `voxtral-mini-transcribe-3`     |
+| Gemini    | the model you chose for talking |
+| Other     | `whisper-1`                     |
+
+You can type another one under **Listening model**. With **Other**, the
+server must have `/audio/transcriptions`; many local servers do not.
+
+If Kopo says it is not allowed to use the microphone, look in the Windows
+settings under Privacy & security, Microphone.
+
 ## Kopo's voice
 
 Kopo can say its replies out loud. The voice is off until you turn it on in
@@ -120,6 +155,10 @@ nothing more is sent to the provider.
   of who Kopo is with today's date and time, the list of tools Kopo may use,
   and what those tools return when it uses them. Nothing else about your
   computer.
+- The microphone is only open while Kopo leans in, after you pressed something.
+  What you say then goes to the same provider, to become text. The recording
+  stays in memory and is dropped right after; only the text is kept, in the
+  conversation. A recording with nothing but silence is not sent.
 - Your API key is encrypted with the system's secure storage and kept on this
   computer. It is never shown again, written in plain text or logged. Each
   provider has its own key; **Forget** deletes it.
@@ -132,11 +171,10 @@ nothing more is sent to the provider.
 In Kopo's user data folder (`%APPDATA%\kopo` on Windows):
 
 - `assistant/settings.json`: on or off, provider, models, custom address,
-  the voice, and the tools always allowed.
+  the voice, listening, and the tools always allowed.
 - `assistant/conversations.json`: the conversations (the 50 latest).
 - `secrets.json`: the API keys, encrypted.
 
 ## Coming later
 
-Listening (push-to-talk), looking at the screen when you ask, and the
-clipboard as a tool.
+Looking at the screen when you ask, and the clipboard as a tool.

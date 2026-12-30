@@ -70,6 +70,9 @@ them is a vulnerability. For example:
   user's confirmation, unless the user ticked "Always allow" for that tool;
   or a tool call reaches a plugin with input that does not match the tool's
   declared parameters.
+- **Microphone**: it is open when Kopo does not show it is listening, or
+  without the user having pressed something to talk; another window than the
+  chat gets it; or a recording is written to disk.
 - **Focus and clicks**: the companion window takes keyboard focus or blocks
   clicks outside its visible shapes in a way that can be abused.
 
