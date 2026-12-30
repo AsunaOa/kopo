@@ -16,7 +16,12 @@ import { createSseParser } from './sse'
 
 export type FetchFn = (
   url: string,
-  init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
+  init: {
+    method: string
+    headers: Record<string, string>
+    body?: string | Uint8Array<ArrayBuffer>
+    signal?: AbortSignal
+  },
 ) => Promise<Response>
 
 export type ReplyResult =

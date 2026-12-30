@@ -62,7 +62,8 @@ export interface ProviderRequest {
   url: string
   method: 'GET' | 'POST'
   headers: Record<string, string>
-  body?: string
+  // Bytes for a recording, text for everything else.
+  body?: string | Uint8Array<ArrayBuffer>
 }
 
 // What the stream says, step by step.

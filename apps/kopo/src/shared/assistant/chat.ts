@@ -49,6 +49,8 @@ export type ConfirmAnswer = 'no' | 'yes' | 'always'
 //   server        the provider failed or is overloaded
 //   blocked       a request to another address was stopped
 //   noSecureStorage  the key cannot be read on this computer
+//   listenModel   the provider cannot turn speech into text with that model
+//   heardNothing  the recording had no words in it
 //   unknown       anything else
 export type AssistantErrorKind =
   | 'noKey'
@@ -59,12 +61,16 @@ export type AssistantErrorKind =
   | 'server'
   | 'blocked'
   | 'noSecureStorage'
+  | 'listenModel'
+  | 'heardNothing'
   | 'unknown'
 
 export interface AssistantError {
   kind: AssistantErrorKind
   // The provider's own message, when there is one (shown small, as is).
   detail?: string
+  // The model it is about, when it is not the chat's.
+  model?: string
 }
 
 export type ChatSetupProblem = 'noBaseUrl' | 'noModel' | 'noKey'

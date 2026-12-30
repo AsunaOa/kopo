@@ -86,8 +86,9 @@ describe('streamReply', () => {
       const refused = vi.fn()
       const result = await streamReply({
         fetch: async (_url, init) => {
-          sent.push(init.body ?? '')
-          return init.body?.includes('reasoning_effort')
+          const body = String(init.body ?? '')
+          sent.push(body)
+          return body.includes('reasoning_effort')
             ? new Response(JSON.stringify({ error: { message } }), { status })
             : streamed([chunk('Oui'), 'data: [DONE]\n\n'])
         },

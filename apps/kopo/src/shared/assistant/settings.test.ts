@@ -9,6 +9,7 @@ import {
   checkBaseUrl,
   checkModel,
   defaultAssistantSettings,
+  listenModelFor,
   modelFor,
   parseAssistantSettings,
   presets,
@@ -16,7 +17,7 @@ import {
   type AssistantSettings,
 } from './settings'
 
-const base: AssistantSettings = { ...defaultAssistantSettings, models: {} }
+const base: AssistantSettings = { ...defaultAssistantSettings, models: {}, listenModels: {} }
 
 describe('assistant settings', () => {
   it('starts off, so nothing is sent', () => {
@@ -40,6 +41,8 @@ describe('assistant settings', () => {
       alwaysAllow: [],
       voice: false,
       voiceVolume: 'medium',
+      listens: false,
+      listenModels: {},
     })
     expect(parseAssistantSettings({ schemaVersion: 2, enabled: true })).toEqual(base)
     expect(parseAssistantSettings('junk')).toEqual(base)
@@ -74,6 +77,29 @@ describe('assistant settings', () => {
     expect(changeAssistant(base, { type: 'voice', value: 'yes' }).ok).toBe(false)
     const read = parseAssistantSettings({ schemaVersion: 1, voice: true, voiceVolume: 'huge' })
     expect([read.voice, read.voiceVolume]).toEqual([true, 'medium'])
+  })
+
+  it('keeps the microphone off until asked, with a model per provider', () => {
+    expect(base.listens).toBe(false)
+    expect(changeAssistant(base, { type: 'listens', value: 1 }).ok).toBe(false)
+    const on = changeAssistant({ ...base, preset: 'openai' }, { type: 'listens', value: true })
+    if (!on.ok) throw new Error('refused')
+    expect(on.settings.listens).toBe(true)
+    expect(listenModelFor(on.settings)).toBe('gpt-transcribe')
+    const other = changeAssistant(on.settings, { type: 'listenModel', value: 'my-model' })
+    expect(other.ok && listenModelFor(other.settings)).toBe('my-model')
+    expect(other.ok && modelFor(other.settings)).toBe(modelFor(on.settings))
+    expect(changeAssistant(base, { type: 'listenModel', value: 'a b' }).ok).toBe(false)
+    // Gemini listens with the chat's model.
+    const gemini = { ...base, preset: 'gemini' as const, models: { gemini: 'gemini-x' } }
+    expect(listenModelFor(gemini)).toBe('gemini-x')
+    expect(presets.anthropic.listen).toBeUndefined()
+    const read = parseAssistantSettings({
+      schemaVersion: 1,
+      listens: true,
+      listenModels: { openai: 'm-1', nope: 'x', mistral: 'a b' },
+    })
+    expect([read.listens, read.listenModels]).toEqual([true, { openai: 'm-1' }])
   })
 
   it('fills the address of ready-made presets', () => {

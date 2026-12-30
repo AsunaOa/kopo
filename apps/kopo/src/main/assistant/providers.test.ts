@@ -12,6 +12,7 @@ import {
   type StreamStep,
   type ToolSpec,
   type Turn,
+  type ProviderRequest,
 } from './providers'
 
 const config: ProviderConfig = {
@@ -40,8 +41,8 @@ function readAll(provider: Provider, events: unknown[]): StreamStep[] {
     .filter((step) => step.type !== 'skip')
 }
 
-const body = (request: { body?: string }) =>
-  JSON.parse(request.body ?? '') as Record<string, unknown>
+const body = (request: Pick<ProviderRequest, 'body'>) =>
+  JSON.parse(String(request.body ?? '')) as Record<string, unknown>
 
 describe('Anthropic', () => {
   it('builds a streamed Messages request', () => {
