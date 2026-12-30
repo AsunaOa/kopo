@@ -45,8 +45,9 @@ press the chat shortcut (`Alt+Shift+Space` by default, set on the AI page).
 The conversation opens in a pixel bubble next to Kopo.
 
 - Enter sends, Shift+Enter starts a new line.
-- While Kopo thinks, a small thought cloud floats over its head. Its reply
-  then writes itself in the bubble as it comes.
+- While Kopo thinks, a small thought cloud floats over its head, beside the
+  time left when a timer runs. Its reply then writes itself in the bubble as
+  it comes.
 - The square button stops a reply. **+** starts a new conversation. The bin
   deletes the current one, after asking.
 - Escape, the bubble's ×, or the menu entry again closes it. A reply keeps
@@ -54,6 +55,12 @@ The conversation opens in a pixel bubble next to Kopo.
 
 Kopo answers briefly, in the language you write in, and does not pretend to
 do things it cannot do.
+
+Models that reason can think for a long time before the first word, so Kopo
+asks them for as little of it as they take. If replies are still slow, pick a
+lighter model on the AI page, such as `claude-haiku-5-5`, `gpt-6-luna` or
+`gemini-3.5-flash-lite`. With **Other**, Kopo sends no such setting: how long
+the model thinks is up to your server.
 
 When something goes wrong, Kopo says so in the bubble: a key the provider
 refused, no quota or too many requests, no network, a model the provider does
@@ -75,6 +82,9 @@ own words: "start a 10 minute timer", "note my shopping list: milk, eggs".
   that tool without asking from then on. It is off each time Kopo asks. The
   Hub's AI page lists those tools under **Always allowed**, and **Ask again**
   takes the permission back.
+- What Kopo says once it is done comes along with the action itself, so you
+  do not wait for a second answer. If the tool fails or you say no, Kopo
+  thinks again.
 - Tools that only read (the time left, the list of notes) run without asking.
 - Each thing Kopo did shows as a small line in the conversation: done, you
   said no, or didn't work.
