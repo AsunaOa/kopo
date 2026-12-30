@@ -5,7 +5,8 @@
 //
 // It can use the tools the enabled plugins declare (contributes.tools). A
 // tool that changes something runs only after the user says yes in the
-// chat bubble. The chat page plays Kopo's voice. Hearing and sight come later (5.4d, 5.4e).
+// chat bubble. The chat page plays Kopo's voice. Hearing and sight come
+// later (5.4d, 5.4e).
 
 import { ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
@@ -45,6 +46,7 @@ import type { ToolOutcome } from '../plugins/tool-calls'
 import type { PanelPlacement } from '../plugins/panel-frame'
 import { chatSize, openChatWindow, type ChatWindow } from './chat-window'
 import { createConversationStore } from './conversations'
+import { effortFor } from './effort'
 import { createGuardedFetch } from './guarded-fetch'
 import { turnsFor } from './history'
 import { systemPrompt } from './persona'
@@ -59,10 +61,12 @@ import { streamReply, testConnection } from './stream'
 import {
   assistantTools,
   checkToolInput,
+  closingWords,
   confirmLines,
   maxCallsPerRound,
   maxToolRounds,
   resultContent,
+  splitSay,
   toolSpecs,
   type AssistantTool,
 } from './tools'
@@ -129,6 +133,9 @@ export function createAssistant(options: AssistantOptions): Assistant {
 
   let chat: ChatWindow | undefined
   let replying: AbortController | undefined
+  // Models that refused the effort setting, until Kopo restarts.
+  const noEffort = new Set<string>()
+  const modelKey = () => `${settings.preset}/${modelFor(settings)}`
   let pending = ''
   let error: AssistantError | undefined
   // The question Kopo is asking, and how to answer it.
@@ -177,7 +184,9 @@ export function createAssistant(options: AssistantOptions): Assistant {
       return { kind: 'noSecureStorage' }
     }
     if (!apiKey) return { kind: 'noKey' }
-    return { baseUrl, apiKey, model: modelFor(settings) }
+    const model = modelFor(settings)
+    const effort = noEffort.has(modelKey()) ? undefined : effortFor(settings.preset, model)
+    return { baseUrl, apiKey, model, effort }
   }
 
   // Asks the user in the chat. No means no; so does a closed chat or a stop.
@@ -212,24 +221,26 @@ export function createAssistant(options: AssistantOptions): Assistant {
     await pushState()
   }
 
-  // Runs one call the model asked for, and says what came of it.
+  // Runs one call the model asked for, and says what came of it. `say` is what
+  // Kopo tells the user, set only when a change worked.
   async function runCall(
     call: ToolCallRequest,
     tools: readonly AssistantTool[],
     signal: AbortSignal,
-  ): Promise<ToolResult> {
+    think: (on: boolean) => void,
+  ): Promise<{ result: ToolResult; say?: string }> {
     const answer = (outcome: ToolOutcome) => ({
-      id: call.id,
-      name: call.name,
-      ...resultContent(outcome),
+      result: { id: call.id, name: call.name, ...resultContent(outcome) },
     })
     const tool = tools.find((candidate) => candidate.name === call.name)
     if (!tool) return answer({ ok: false, error: `There is no tool "${call.name}".` })
-    const checked = checkToolInput(tool.tool.input, call.arguments)
+    const split = splitSay(tool.tool, call.arguments)
+    const checked = checkToolInput(tool.tool.input, split.arguments)
     if (!checked.ok) return answer({ ok: false, error: checked.error })
     const key = toolKey(tool.pluginId, tool.tool.id)
     // The user may have said once that Kopo can always use this tool.
     if (tool.tool.changes && !settings.alwaysAllow.includes(key)) {
+      think(false)
       const reply = await ask(
         {
           id: crypto.randomUUID(),
@@ -246,11 +257,9 @@ export function createAssistant(options: AssistantOptions): Assistant {
       if (reply === 'always') await save(allowAlways(settings, key))
     }
     if (signal.aborted) return answer({ ok: false, error: 'Stopped by the user.' })
-    options.onThinking(true)
     const outcome = await options.callTool(tool.pluginId, tool.tool.id, checked.input)
-    options.onThinking(false)
     await noteAction(tool, outcome.ok ? 'done' : 'failed')
-    return answer(outcome)
+    return { ...answer(outcome), ...(outcome.ok && split.say ? { say: split.say } : {}) }
   }
 
   // Saves what Kopo wrote so far as its own message.
@@ -285,6 +294,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
         error = config
         return
       }
+      const refusing = modelKey()
       const provider = providers[presets[settings.preset].kind]
       const tools = assistantTools(options.tools())
       const specs = toolSpecs(tools)
@@ -310,8 +320,11 @@ export function createAssistant(options: AssistantOptions): Assistant {
             pending += text
             sendDelta(text)
           },
+          onEffortRefused() {
+            noEffort.add(refusing)
+            config.effort = undefined
+          },
         })
-        think(false)
         if (!result.ok) {
           await keepPending(true)
           if (!result.stopped) error = result.error
@@ -326,19 +339,32 @@ export function createAssistant(options: AssistantOptions): Assistant {
         await pushState()
         turns.push({ role: 'assistant', text: result.text, raw: result.raw })
         const results: ToolResult[] = []
+        const says: (string | undefined)[] = []
         for (const [index, call] of result.calls.entries()) {
-          results.push(
-            index < maxCallsPerRound
-              ? await runCall(call, tools, controller.signal)
-              : {
-                  id: call.id,
-                  name: call.name,
-                  ...resultContent({ ok: false, error: 'Too many tool calls at once.' }),
-                },
-          )
+          if (index >= maxCallsPerRound) {
+            says.push(undefined)
+            results.push({
+              id: call.id,
+              name: call.name,
+              ...resultContent({ ok: false, error: 'Too many tool calls at once.' }),
+            })
+            continue
+          }
+          const ran = await runCall(call, tools, controller.signal, think)
+          results.push(ran.result)
+          says.push(ran.say)
         }
         turns.push({ role: 'tool', results })
         if (controller.signal.aborted) break
+        const words = closingWords(says)
+        if (words) {
+          // The model said it all with its calls: no need to ask it again.
+          think(false)
+          pending = words
+          sendDelta(words)
+          await keepPending(false)
+          break
+        }
       }
     } catch (failure) {
       console.error('The assistant failed:', failure)

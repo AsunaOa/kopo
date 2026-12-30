@@ -80,6 +80,42 @@ describe('streamReply', () => {
     })
   })
 
+  it('asks again without the effort when the model does not take it', async () => {
+    const ask = async (status: number, message: string) => {
+      const sent: string[] = []
+      const refused = vi.fn()
+      const result = await streamReply({
+        fetch: async (_url, init) => {
+          sent.push(init.body ?? '')
+          return init.body?.includes('reasoning_effort')
+            ? new Response(JSON.stringify({ error: { message } }), { status })
+            : streamed([chunk('Oui'), 'data: [DONE]\n\n'])
+        },
+        provider: openaiCompatible,
+        config: { ...config, effort: 'low' },
+        system: 'sys',
+        turns,
+        signal: new AbortController().signal,
+        onText: () => undefined,
+        onEffortRefused: refused,
+      })
+      return { result, requests: sent.length, refused: refused.mock.calls.length }
+    }
+    expect(await ask(400, 'Unknown parameter for this model: reasoning_effort')).toMatchObject({
+      result: { ok: true, text: 'Oui' },
+      requests: 2,
+      refused: 1,
+    })
+    expect(await ask(422, 'Bad input')).toMatchObject({ result: { ok: true }, requests: 2 })
+    // A bad key or an empty quota is not about the effort.
+    expect(await ask(400, 'API key not valid')).toMatchObject({
+      result: { ok: false, error: { kind: 'invalidKey' } },
+      requests: 1,
+      refused: 0,
+    })
+    expect(await ask(429, 'Quota exceeded')).toMatchObject({ requests: 1 })
+  })
+
   it('reports an error sent in the middle of the stream', async () => {
     const { result, texts } = reply(async () =>
       streamed([chunk('Hel'), 'data: {"error":{"message":"quota exceeded"}}\n\n']),

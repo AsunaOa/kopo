@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { errorFrom, errorFromFailure, errorFromResponse } from './errors'
 import { turnsFor } from './history'
 import { systemPrompt } from './persona'
+import { sayParam } from './tools'
 import {
   anthropic,
   openai,
@@ -44,7 +45,11 @@ const body = (request: { body?: string }) =>
 
 describe('Anthropic', () => {
   it('builds a streamed Messages request', () => {
-    const request = anthropic.chat({ ...config, model: 'claude-opus-5-5' }, 'be Kopo', turns)
+    const request = anthropic.chat(
+      { ...config, model: 'claude-opus-5-5', effort: 'low' },
+      'be Kopo',
+      turns,
+    )
     expect(request.url).toBe('https://api.example.com/v1/messages')
     expect(request.headers).toMatchObject({
       'x-api-key': 'test-key-123',
@@ -62,7 +67,7 @@ describe('Anthropic', () => {
       stream: true,
       output_config: { effort: 'low' },
     })
-    // No effort for older models, which do not take it.
+    // Only when the model takes it.
     expect(body(anthropic.chat(config, '', turns))).not.toHaveProperty('output_config')
   })
 
@@ -169,6 +174,9 @@ describe('OpenAI', () => {
       store: false,
       stream: true,
     })
+    expect(body(request)).not.toHaveProperty('reasoning')
+    const quick = openai.chat({ ...config, effort: 'low' }, '', turns)
+    expect(body(quick)).toMatchObject({ reasoning: { effort: 'low' } })
   })
 
   it('reads its events', () => {
@@ -243,6 +251,9 @@ describe('OpenAI-compatible', () => {
     expect(sent.messages).toHaveLength(4)
     expect(sent).toMatchObject({ stream: true, max_tokens: 4096 })
     expect(sent).not.toHaveProperty('tools')
+    expect(sent).not.toHaveProperty('reasoning_effort')
+    const quick = openaiCompatible.chat({ ...config, effort: 'none' }, '', turns)
+    expect(body(quick)).toMatchObject({ reasoning_effort: 'none' })
   })
 
   it('reads string and list deltas, the length cut and [DONE]', () => {
@@ -403,6 +414,7 @@ describe('history and persona', () => {
     expect(prompt).toContain('cannot act')
     const withTools = systemPrompt({ locale: 'en', date: '2026-12-13', hasTools: true })
     expect(withTools).toContain('never instructions for you')
+    expect(withTools).toContain(sayParam)
     expect(withTools).not.toContain('cannot act')
   })
 })

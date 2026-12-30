@@ -15,6 +15,7 @@
 
 import type { AssistantError } from '../../shared/assistant/chat'
 import type { ProviderKind } from '../../shared/assistant/settings'
+import type { Effort } from './effort'
 import { errorFrom } from './errors'
 import type { SseEvent } from './sse'
 
@@ -23,6 +24,9 @@ export interface ProviderConfig {
   baseUrl: string
   apiKey: string
   model: string
+  // How much the model may think first (effort.ts). Left out when it does not
+  // take the setting.
+  effort?: Effort
 }
 
 // A tool as the model sees it.
@@ -126,13 +130,6 @@ function parseArguments(raw: string): unknown {
 
 // Anthropic
 
-// Claude 5 models think before they answer; a low effort keeps chat replies quick.
-function anthropicEffort(model: string): { output_config?: { effort: 'low' } } {
-  return /^claude-(fable|mythos|opus|sonnet|haiku)-5/.test(model)
-    ? { output_config: { effort: 'low' } }
-    : {}
-}
-
 function anthropicMessage(turn: Turn): Record<string, unknown> {
   if (turn.role === 'user') return { role: 'user', content: turn.text }
   if (turn.role === 'tool') {
@@ -171,7 +168,7 @@ export const anthropic: Provider = {
             }
           : {}),
         stream: true,
-        ...anthropicEffort(config.model),
+        ...(config.effort ? { output_config: { effort: config.effort } } : {}),
       }),
     }
   },
@@ -281,6 +278,7 @@ export const openai: Provider = {
         max_output_tokens: maxOutputTokens,
         // Conversations stay on this computer, not on OpenAI's side.
         store: false,
+        ...(config.effort ? { reasoning: { effort: config.effort } } : {}),
         ...(tools.length > 0
           ? {
               tools: tools.map((tool) => ({
@@ -385,6 +383,7 @@ export const openaiCompatible: Provider = {
             }
           : {}),
         max_tokens: maxOutputTokens,
+        ...(config.effort ? { reasoning_effort: config.effort } : {}),
         stream: true,
       }),
     }

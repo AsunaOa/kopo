@@ -60,11 +60,65 @@ export function parametersSchema(
   }
 }
 
+// A tool that changes something also takes what Kopo says once it is done.
+// Without it, "it is done" would need another request to the model, and the
+// user would wait for it. The core keeps it: the plugin never sees it.
+export const sayParam = 'sayWhenDone'
+const maxSay = 400
+
+const saySchema = {
+  type: 'string',
+  description:
+    'What you say to the user once this has worked: one short sentence, as Kopo, in their language. Leave it out only when you have something else to do after this call.',
+}
+
+const takesSay = (tool: ToolContribution): boolean =>
+  tool.changes && !Object.prototype.hasOwnProperty.call(tool.input, sayParam)
+
+function specParameters(tool: ToolContribution): Record<string, unknown> {
+  const schema = parametersSchema(tool.input)
+  if (!takesSay(tool)) return schema
+  return {
+    ...schema,
+    properties: { ...(schema['properties'] as object), [sayParam]: saySchema },
+  }
+}
+
+// Splits what the model wrote for a call: the words for the user, and the
+// arguments for the plugin.
+export function splitSay(
+  tool: ToolContribution,
+  argumentsText: string,
+): { say?: string; arguments: string } {
+  if (!takesSay(tool)) return { arguments: argumentsText }
+  let raw: unknown
+  try {
+    raw = JSON.parse(argumentsText.trim() || '{}')
+  } catch {
+    return { arguments: argumentsText }
+  }
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return { arguments: argumentsText }
+  }
+  const { [sayParam]: words, ...rest } = raw as Record<string, unknown>
+  const say = typeof words === 'string' ? words.trim().slice(0, maxSay) : ''
+  return { ...(say ? { say } : {}), arguments: JSON.stringify(rest) }
+}
+
+// What Kopo says after a round of calls, or undefined when the model has to
+// go on: a call failed, was declined, only read something, or came without
+// words because more is to come.
+export function closingWords(says: readonly (string | undefined)[]): string | undefined {
+  const words = says.filter((say): say is string => say !== undefined)
+  if (words.length === 0 || words.length < says.length) return undefined
+  return [...new Set(words)].join(' ')
+}
+
 export function toolSpecs(tools: readonly AssistantTool[]): ToolSpec[] {
   return tools.map(({ name, pluginName, tool }) => ({
     name,
     description: `${tool.description} (${pluginName}${tool.changes ? '; the user confirms each call' : ''})`,
-    parameters: parametersSchema(tool.input),
+    parameters: specParameters(tool),
   }))
 }
 

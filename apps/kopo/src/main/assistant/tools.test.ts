@@ -3,9 +3,12 @@ import { describe, expect, it } from 'vitest'
 import {
   assistantTools,
   checkToolInput,
+  closingWords,
   confirmLines,
   parametersSchema,
   resultContent,
+  sayParam,
+  splitSay,
   toolSpecs,
 } from './tools'
 
@@ -68,6 +71,40 @@ describe('assistant tools', () => {
     )
     expect(specs[0]?.description).toBe('Starts a timer. (Timer; the user confirms each call)')
     expect(specs[1]?.description).toBe('Time left. (Timer)')
+  })
+
+  it('asks for the closing words with a change, and keeps them from the plugin', () => {
+    const [change, read] = toolSpecs(
+      assistantTools([
+        { pluginId: 'kopo.timer', pluginName: 'Timer', tool: start },
+        { pluginId: 'kopo.timer', pluginName: 'Timer', tool: status },
+      ]),
+    )
+    expect(change?.parameters['properties']).toHaveProperty(sayParam)
+    expect(change?.parameters['required']).toEqual(['minutes'])
+    expect(read?.parameters['properties']).toEqual({})
+
+    const split = splitSay(start, '{"minutes":5,"sayWhenDone":" C\'est parti ! "}')
+    expect(split.say).toBe("C'est parti !")
+    expect(checkToolInput(start.input, split.arguments)).toEqual({
+      ok: true,
+      input: { minutes: 5 },
+    })
+    expect(splitSay(start, '{"minutes":5}')).toEqual({ arguments: '{"minutes":5}' })
+    expect(splitSay(start, '{"minutes":5,"sayWhenDone":7}')).toEqual({ arguments: '{"minutes":5}' })
+    expect(splitSay(start, '{oops')).toEqual({ arguments: '{oops' })
+    // Tools that only read do not take it, and a plugin's own parameter of
+    // that name stays the plugin's.
+    expect(splitSay(status, '{"sayWhenDone":"x"}').say).toBeUndefined()
+    const own = { ...start, input: { [sayParam]: { ...start.input['label']! } } }
+    expect(splitSay(own, '{"sayWhenDone":"x"}')).toEqual({ arguments: '{"sayWhenDone":"x"}' })
+  })
+
+  it('ends the reply only when every call worked and had words', () => {
+    expect(closingWords(['Hop !'])).toBe('Hop !')
+    expect(closingWords(['Hop !', 'Noté.', 'Hop !'])).toBe('Hop ! Noté.')
+    expect(closingWords(['Hop !', undefined])).toBeUndefined()
+    expect(closingWords([])).toBeUndefined()
   })
 
   it('checks what the model sends before a plugin sees it', () => {

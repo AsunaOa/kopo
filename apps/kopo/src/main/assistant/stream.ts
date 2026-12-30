@@ -62,7 +62,18 @@ export interface ReplyOptions {
   tools?: readonly ToolSpec[]
   signal: AbortSignal
   onText(text: string): void
+  // The model does not take `config.effort`: the reply came without it.
+  onEffortRefused?(): void
   idleMs?: number
+}
+
+// Whether a refused request is worth sending again without the effort: the
+// answer names it, or is a refusal that nothing else explains.
+function maybeEffort(status: number, text: string): boolean {
+  if (status !== 400 && status !== 422) return false
+  if (/reasoning|effort|thinking/i.test(text)) return true
+  const { kind } = errorFromResponse(status, text)
+  return kind !== 'invalidKey' && kind !== 'quota' && kind !== 'model'
 }
 
 export async function streamReply(options: ReplyOptions): Promise<ReplyResult> {
@@ -87,23 +98,29 @@ export async function streamReply(options: ReplyOptions): Promise<ReplyResult> {
 
   try {
     wait()
-    let response: Response
-    try {
-      response = await send(
+    const ask = (config: ProviderConfig) =>
+      send(
         options.fetch,
-        provider.chat(options.config, options.system, options.turns, options.tools),
+        provider.chat(config, options.system, options.turns, options.tools),
         inner.signal,
       )
+    let response: Response
+    try {
+      response = await ask(options.config)
+      if (!response.ok) {
+        const refusal = await errorText(response)
+        const failed = errorFromResponse(response.status, refusal)
+        if (!options.config.effort || !maybeEffort(response.status, refusal)) {
+          return { ok: false, stopped: false, error: failed }
+        }
+        wait()
+        response = await ask({ ...options.config, effort: undefined })
+        if (!response.ok) return { ok: false, stopped: false, error: failed }
+        options.onEffortRefused?.()
+      }
     } catch (error) {
       if (inner.signal.aborted) return stopped()
       return { ok: false, stopped: false, error: errorFromFailure(error) }
-    }
-    if (!response.ok) {
-      return {
-        ok: false,
-        stopped: false,
-        error: errorFromResponse(response.status, await errorText(response)),
-      }
     }
     if (!response.body) return { ok: false, stopped: false, error: { kind: 'unknown' } }
 
